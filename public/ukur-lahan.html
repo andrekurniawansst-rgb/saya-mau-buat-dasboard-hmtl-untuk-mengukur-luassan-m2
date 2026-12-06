@@ -167,6 +167,7 @@ window.onerror = function (msg, src, line) {
       <p class="sub">Luas m², hitung tanaman (YOLOv11) dan levelling dari foto, dibantu Roboflow</p>
       <p class="by">Prepared by: Andre Kurniawan, S.S.T., S.T.</p>
     </div>
+    <button type="button" class="btn ol" id="btnShare">🔗 Bagikan link ke HP</button>
     <div class="row" id="changeSrc" hidden>
       <span class="sub">Ganti foto:</span>
       <button type="button" class="btn" data-act="camera">📷 Kamera</button>
@@ -1048,6 +1049,16 @@ window.onerror = function (msg, src, line) {
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1500);
     toast("Laporan CSV diunduh.");
+  });
+
+  /* ---------- bagikan link ---------- */
+  $("#btnShare").addEventListener("click", function () {
+    var link = location.protocol === "file:" ? "" : location.href.split("#")[0];
+    if (!link) { toast("File ini dibuka dari perangkat. Bagikan link website, bukan file-nya.", true); return; }
+    if (navigator.share) { navigator.share({ title: "Ukur Lahan", url: link }).then(null, function () {}); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link).then(function () { toast("Link disalin. Kirim ke HP lalu buka di Chrome/Safari."); }, function () { window.prompt("Salin link ini:", link); });
+    } else window.prompt("Salin link ini:", link);
   });
 
   buildGrid();
