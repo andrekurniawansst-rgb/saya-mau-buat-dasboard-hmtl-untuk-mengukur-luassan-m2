@@ -25,6 +25,7 @@
   --ring: #2F6B4F;
   --cut: #B8611F;
   --fill: #2E6FA8;
+  --plant: #4E8A1E;
   --font-sans: "IBM Plex Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
@@ -71,6 +72,7 @@
   --color-ring: var(--ring);
   --color-cut: var(--cut);
   --color-fill: var(--fill);
+  --color-plant: var(--plant);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
   --radius-sm: calc(var(--radius) - 4px);

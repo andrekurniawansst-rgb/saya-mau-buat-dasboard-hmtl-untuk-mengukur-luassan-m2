@@ -9,6 +9,12 @@
       "method": "POST",
       "params": ["image", "confidence", "overlap"],
       "access": "public"
+    },
+    "yolo_tanaman": {
+      "url": "https://serverless.roboflow.com/{{secret.ROBOFLOW_MODEL_TANAMAN}}?api_key={{secret.ROBOFLOW_API_KEY}}&format=json",
+      "method": "POST",
+      "params": ["image", "confidence", "overlap"],
+      "access": "public"
     }
   }
 }

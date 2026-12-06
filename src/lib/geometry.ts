@@ -9,6 +9,32 @@ export type Region = {
   visible: boolean;
 };
 
+/** Satu tanaman hasil deteksi YOLOv11 (koordinat foto asli). */
+export type Plant = {
+  id: string;
+  label: string;
+  confidence: number;
+  cx: number;
+  cy: number;
+  w: number;
+  h: number;
+  points: Pt[] | null;
+};
+
+export function pointInPolygon(pt: Pt, poly: Pt[]): boolean {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    if (a.y > pt.y !== b.y > pt.y && pt.x < ((b.x - a.x) * (pt.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
+}
+
+export function plantAreaPx(p: Plant): number {
+  return p.points ? polygonAreaPx(p.points) : p.w * p.h;
+}
+
 /** Luas poligon dalam piksel² (rumus shoelace). */
 export function polygonAreaPx(pts: Pt[]): number {
   if (pts.length < 3) return 0;

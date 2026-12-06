@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { ImageUp } from "lucide-react";
-import { centroid, colorFor, type Pt, type Region } from "@/lib/geometry";
+import { centroid, colorFor, type Plant, type Pt, type Region } from "@/lib/geometry";
 import { cn } from "@/lib/utils";
 import ImageSourceButtons from "@/components/ImageSourceButtons";
 
@@ -20,10 +20,17 @@ type Props = {
   onFinishDraft: () => void;
   onFile: (f: File) => void;
   onUrl: (u: string) => void;
+  plants?: Plant[];
+  countedIds?: Set<string>;
 };
+
+const EMPTY_PLANTS: Plant[] = [];
+const EMPTY_IDS = new Set<string>();
 
 export default function MeasureCanvas(props: Props) {
   const { imageSrc, natural, regions, draft, refLine, mode, selectedId } = props;
+  const plants = props.plants ?? EMPTY_PLANTS;
+  const countedIds = props.countedIds ?? EMPTY_IDS;
   const svgRef = useRef<SVGSVGElement>(null);
 
   if (!imageSrc) return <EmptyDrop onFile={props.onFile} onUrl={props.onUrl} />;
@@ -117,6 +124,44 @@ export default function MeasureCanvas(props: Props) {
                   </g>
                 );
               })}
+
+            {plants.length > 0 && (
+              <g pointerEvents="none">
+                {plants.map((p) => {
+                  const ok = countedIds.has(p.id);
+                  const c = ok ? "#B6F36B" : "#9AA39D";
+                  const dash = ok ? undefined : "4 3";
+                  return (
+                    <g key={p.id}>
+                      {p.points ? (
+                        <polygon
+                          points={p.points.map((q) => `${q.x},${q.y}`).join(" ")}
+                          fill={c}
+                          fillOpacity={0.18}
+                          stroke={c}
+                          strokeWidth={1.5}
+                          strokeDasharray={dash}
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      ) : (
+                        <rect
+                          x={p.cx - p.w / 2}
+                          y={p.cy - p.h / 2}
+                          width={p.w}
+                          height={p.h}
+                          fill="none"
+                          stroke={c}
+                          strokeWidth={1.5}
+                          strokeDasharray={dash}
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      )}
+                      <circle cx={p.cx} cy={p.cy} r={unit * 1.6} fill={c} stroke="#1C2321" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+                    </g>
+                  );
+                })}
+              </g>
+            )}
 
             {draft.length > 0 && (
               <g pointerEvents="none">

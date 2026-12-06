@@ -3,127 +3,136 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Ukur Lahan — Luas m² & Levelling dengan Roboflow</title>
-<meta name="description" content="Dashboard untuk mengukur luas lahan (m²) dari foto dengan model Roboflow, serta menghitung galian dan timbunan untuk levelling tanah." />
+<title>Ukur Lahan — Luas m², Levelling & Hitung Tanaman YOLOv11</title>
+<meta name="description" content="Mengukur luas lahan (m²) dari foto, menghitung tanaman dengan model YOLOv11 di Roboflow, serta galian dan timbunan untuk levelling tanah." />
 <meta name="author" content="Andre Kurniawan, S.S.T., S.T." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <style>
-  :root{
-    --bg:#F3F4EF;--fg:#1C2321;--card:#FFFFFF;--primary:#2F6B4F;--primary-fg:#FFFFFF;
-    --muted:#E6E9E0;--muted-fg:#565F59;--accent:#E1ECE5;--accent-fg:#1F4A36;
-    --danger:#B3261E;--border:#D9DCD2;--input:#C9CDC1;--cut:#B8611F;--fill:#2E6FA8;--dark:#1C2321;
-    --r:8px;--sans:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace;
-  }
-  *{box-sizing:border-box}
-  html,body{margin:0}
-  body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
-  button,input{font:inherit;color:inherit}
-  :focus-visible{outline:2px solid var(--primary);outline-offset:2px}
-  .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
-  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-  .skip{position:absolute;left:-9999px}
-  .skip:focus{left:12px;top:12px;z-index:50;background:var(--card);padding:8px 16px;border-radius:var(--r)}
-  .wrap{max-width:1400px;margin:0 auto;padding:0 16px}
-  header{background:var(--card);border-bottom:1px solid var(--border)}
-  header .wrap{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-top:12px;padding-bottom:12px}
-  h1{font-size:20px;margin:0;line-height:1.2}
-  .sub{font-size:13px;color:var(--muted-fg);margin:0}
-  .by{font-size:13px;font-weight:500;margin:2px 0 0}
-  main{padding-top:16px;padding-bottom:24px}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 14px;border-radius:calc(var(--r) - 2px);border:1px solid transparent;background:var(--primary);color:var(--primary-fg);font-weight:500;font-size:14px;cursor:pointer;transition:filter .15s,background .15s}
-  .btn:hover{filter:brightness(1.08)}
-  .btn:active{filter:brightness(.95)}
-  .btn[disabled]{opacity:.5;cursor:not-allowed}
-  .btn.ol{background:var(--card);color:var(--fg);border-color:var(--input)}
-  .btn.ol:hover{background:var(--accent);filter:none}
-  .btn.ghost{background:transparent;color:var(--fg);padding:0;width:44px}
-  .btn.ghost:hover{background:var(--muted);filter:none}
-  .btn.full{width:100%}
-  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-  .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .summary{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--border);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
-  .summary>div{background:var(--card);padding:12px 16px}
-  .summary .lbl{font-size:12px;color:var(--muted-fg);margin:0;display:flex;align-items:center;gap:6px}
-  .summary .val{font-size:19px;font-weight:600;margin:2px 0 0}
-  .summary .s{font-size:12px;color:var(--muted-fg);margin:0}
-  .summary .act{grid-column:span 2;display:flex;align-items:center;padding:12px}
-  .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
-  .t-cut{color:var(--cut)}.t-fill{color:var(--fill)}
-  .layout{display:grid;gap:16px;margin-top:16px}
-  @media(min-width:1024px){
-    .summary{grid-template-columns:repeat(4,1fr) auto}.summary .act{grid-column:auto}
-    .layout{grid-template-columns:minmax(0,1fr) 400px}
-    h1{font-size:22px}
-  }
-  .drop{min-height:360px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;border:2px dashed var(--input);border-radius:var(--r);background:var(--card);padding:24px}
-  .drop.over{border-color:var(--primary)}
-  .drop h2{font-size:16px;margin:0}
-  .drop p{margin:0;max-width:420px;font-size:14px;color:var(--muted-fg)}
-  .src3{display:grid;gap:8px;width:100%;max-width:460px}
-  @media(min-width:640px){.src3{grid-template-columns:repeat(3,1fr)}}
-  .stage{position:relative;border:1px solid var(--border);border-radius:var(--r);overflow:hidden;background:var(--dark)}
-  .stage img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
-  .stage svg{position:absolute;inset:0;width:100%;height:100%}
-  .stage.draw svg{cursor:crosshair}
-  .hint{position:absolute;left:12px;top:12px;background:rgba(28,35,33,.88);color:#fff;font-size:12px;font-weight:500;padding:6px 12px;border-radius:6px;margin:0}
-  .meta{font-size:12px;color:var(--muted-fg);margin:8px 0 0}
-  aside{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:16px}
-  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--muted);padding:4px;border-radius:calc(var(--r) - 2px);margin-bottom:16px}
-  .tabs button,.seg button{min-height:40px;border:0;border-radius:6px;background:transparent;color:var(--muted-fg);font-weight:500;font-size:14px;cursor:pointer}
-  .tabs button[aria-selected=true],.seg button[aria-pressed=true]{background:var(--card);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.08)}
-  .seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--muted);padding:4px;border-radius:calc(var(--r) - 2px)}
-  section.p{display:flex;flex-direction:column;gap:10px}
-  section.p+section.p{border-top:1px solid var(--border);margin-top:18px;padding-top:18px}
-  h3{font-size:14px;margin:0;font-weight:600}
-  label.l{font-size:14px;font-weight:500;display:block;margin-bottom:4px}
-  .inp{width:100%;min-height:44px;border:1px solid var(--input);border-radius:calc(var(--r) - 2px);background:var(--card);padding:0 12px}
-  .help{font-size:12px;color:var(--muted-fg);margin:0}
-  .info{font-size:14px;padding:8px 12px;border-radius:6px;background:var(--muted);color:var(--muted-fg);margin:0}
-  .info.ok{background:var(--accent);color:var(--accent-fg)}
-  .err{font-size:14px;padding:8px 12px;border-radius:6px;background:rgba(179,38,30,.1);color:var(--danger);margin:0}
-  .linkbtn{background:none;border:0;padding:0;min-height:44px;text-align:left;color:var(--muted-fg);text-decoration:underline;text-underline-offset:4px;cursor:pointer;font-size:14px}
-  input[type=range]{width:100%;height:44px;accent-color:var(--primary)}
-  ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:320px;overflow-y:auto}
-  ul.list li{display:flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:6px;padding:4px 6px;background:var(--card)}
-  ul.list li.sel{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
-  ul.list .main{flex:1;min-height:44px;text-align:left;background:none;border:0;cursor:pointer;padding:2px 4px}
-  ul.list .nm{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500}
-  ul.list .ds{display:block;font-size:12px;color:var(--muted-fg)}
-  ul.cls{list-style:none;margin:0;padding:12px;background:var(--muted);border-radius:6px;font-size:14px;display:flex;flex-direction:column;gap:4px}
-  ul.cls li{display:flex;justify-content:space-between;gap:8px}
-  .gridwrap{overflow-x:auto}
-  table.lv{border-collapse:separate;border-spacing:4px}
-  table.lv td{padding:0}
-  table.lv input{width:72px;height:44px;text-align:center;border:1px solid var(--input);border-radius:6px;font-size:14px}
-  .legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:var(--muted-fg)}
-  .legend span{display:flex;align-items:center;gap:6px}
-  .sq{width:12px;height:12px;border-radius:3px;display:inline-block}
-  dl.st{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;font-size:14px}
-  dl.st div{background:var(--muted);border-radius:6px;padding:8px 12px}
-  dl.st dt{font-size:12px;color:var(--muted-fg)}
-  dl.st dd{margin:0;font-weight:500}
-  footer{font-size:12px;color:var(--muted-fg);padding-top:16px}
-  footer strong{display:block;color:var(--fg);font-weight:500;margin-top:4px}
-  dialog{border:0;border-radius:var(--r);padding:20px;width:min(640px,calc(100vw - 24px));background:var(--card);color:var(--fg)}
-  dialog::backdrop{background:rgba(0,0,0,.55)}
-  dialog h2{font-size:18px;margin:0 0 4px}
-  dialog .d{font-size:14px;color:var(--muted-fg);margin:0 0 14px}
-  .dlg-x{position:absolute;right:8px;top:8px}
-  .cam{position:relative;background:var(--dark);border-radius:var(--r);overflow:hidden;margin-bottom:12px}
-  .cam video{display:block;width:100%;aspect-ratio:4/3;object-fit:contain}
-  .cam p{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;margin:0}
-  .filebtn{position:relative;overflow:hidden}
-  .filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
-  .filebtn:focus-within{outline:2px solid var(--primary);outline-offset:2px}
-  .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--dark);color:#fff;padding:10px 16px;border-radius:var(--r);font-size:14px;z-index:100;max-width:calc(100vw - 32px);box-shadow:0 6px 24px rgba(0,0,0,.2);opacity:0;transition:opacity .2s;pointer-events:none}
-  .toast.show{opacity:1}
-  .toast.bad{background:var(--danger)}
-  .spin{width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite;display:inline-block}
-  @keyframes sp{to{transform:rotate(360deg)}}
-  [hidden]{display:none!important}
-  @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+:root{--bg:#F3F4EF;--fg:#1C2321;--card:#FFFFFF;--primary:#2F6B4F;--pfg:#FFFFFF;--muted:#E6E9E0;--mfg:#565F59;--accent:#E1ECE5;--afg:#1F4A36;--danger:#B3261E;--border:#D9DCD2;--input:#C9CDC1;--cut:#B8611F;--fill:#2E6FA8;--plant:#4E8A1E;--dark:#1C2321;--r:8px;--sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:-9999px}
+.skip:focus{left:12px;top:12px;z-index:50;background:var(--card);padding:8px 16px;border-radius:var(--r)}
+.wrap{max-width:1400px;margin:0 auto;padding:0 16px}
+header{background:var(--card);border-bottom:1px solid var(--border)}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-top:12px;padding-bottom:12px}
+h1{font-size:20px;margin:0;line-height:1.2}
+.sub{font-size:13px;color:var(--mfg);margin:0}
+.by{font-size:13px;font-weight:500;margin:2px 0 0}
+main{padding-top:16px;padding-bottom:24px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 14px;border-radius:6px;border:1px solid transparent;background:var(--primary);color:var(--pfg);font-weight:500;font-size:14px;cursor:pointer;text-decoration:none;transition:filter .15s,background .15s}
+.btn:hover{filter:brightness(1.08)}
+.btn:active{filter:brightness(.95)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.btn.ol{background:var(--card);color:var(--fg);border-color:var(--input)}
+.btn.ol:hover{background:var(--accent);filter:none}
+.btn.ghost{background:transparent;color:var(--fg);padding:0;width:44px;flex:none}
+.btn.ghost:hover{background:var(--muted);filter:none}
+.btn.full{width:100%}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.summary{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--border);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.summary>div{background:var(--card);padding:12px 16px;min-width:0}
+.summary .lbl{font-size:12px;color:var(--mfg);margin:0;display:flex;align-items:center;gap:6px}
+.summary .val{font-size:19px;font-weight:600;margin:2px 0 0;overflow-wrap:anywhere}
+.summary .s{font-size:12px;color:var(--mfg);margin:0}
+.summary .wide,.summary .act{grid-column:span 2}
+.summary .act{display:flex;align-items:center;padding:12px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.t-cut{color:var(--cut)}.t-fill{color:var(--fill)}.t-plant{color:var(--plant)}
+.layout{display:grid;gap:16px;margin-top:16px}
+@media(min-width:1024px){.summary{grid-template-columns:repeat(5,1fr) auto}.summary .wide,.summary .act{grid-column:auto}.layout{grid-template-columns:minmax(0,1fr) 420px}h1{font-size:22px}}
+details.conn{margin-top:16px;background:var(--card);border:1px solid var(--border);border-radius:var(--r)}
+details.conn summary{cursor:pointer;min-height:48px;display:flex;align-items:center;gap:10px;padding:8px 16px;font-weight:600;font-size:14px;list-style:none}
+details.conn summary::-webkit-details-marker{display:none}
+details.conn summary::after{content:"▾";margin-left:auto;color:var(--mfg)}
+details.conn[open] summary::after{content:"▴"}
+.badge{font-size:12px;font-weight:500;padding:2px 8px;border-radius:999px;background:var(--muted);color:var(--mfg)}
+.badge.ok{background:var(--accent);color:var(--afg)}
+.connbody{padding:0 16px 16px;display:grid;gap:12px}
+@media(min-width:900px){.connbody .fields{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}}
+.fields{display:grid;gap:12px}
+.radio{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:6px;cursor:pointer;font-size:14px}
+.radio input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--primary);flex:none}
+.radio small{display:block;color:var(--mfg);font-size:12px}
+.drop{min-height:360px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;border:2px dashed var(--input);border-radius:var(--r);background:var(--card);padding:24px}
+.drop.over{border-color:var(--primary)}
+.drop h2{font-size:16px;margin:0}
+.drop p{margin:0;max-width:420px;font-size:14px;color:var(--mfg)}
+.src3{display:grid;gap:8px;width:100%;max-width:460px}
+@media(min-width:640px){.src3{grid-template-columns:repeat(3,1fr)}}
+.stage{position:relative;border:1px solid var(--border);border-radius:var(--r);overflow:hidden;background:var(--dark)}
+.stage img{display:block;width:100%;height:auto;user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
+.stage svg{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:manipulation}
+.stage.draw svg{cursor:crosshair}
+.hint{position:absolute;left:12px;top:12px;right:12px;background:rgba(28,35,33,.88);color:#fff;font-size:12px;font-weight:500;padding:6px 12px;border-radius:6px;margin:0;pointer-events:none;width:max-content;max-width:calc(100% - 24px)}
+.meta{font-size:12px;color:var(--mfg);margin:8px 0 0}
+aside{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:16px;min-width:0}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--muted);padding:4px;border-radius:6px;margin-bottom:16px}
+.tabs button,.seg button{min-height:40px;border:0;border-radius:5px;background:transparent;color:var(--mfg);font-weight:500;font-size:14px;cursor:pointer;padding:0 6px}
+.tabs button[aria-selected=true],.seg button[aria-pressed=true]{background:var(--card);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--muted);padding:4px;border-radius:6px}
+section.p{display:flex;flex-direction:column;gap:10px}
+section.p+section.p{border-top:1px solid var(--border);margin-top:18px;padding-top:18px}
+h3{font-size:14px;margin:0;font-weight:600}
+label.l{font-size:14px;font-weight:500;display:block;margin-bottom:4px}
+.inp{width:100%;min-height:44px;border:1px solid var(--input);border-radius:6px;background:var(--card);padding:0 12px}
+.help{font-size:12px;color:var(--mfg);margin:0}
+.info{font-size:14px;padding:8px 12px;border-radius:6px;background:var(--muted);color:var(--mfg);margin:0}
+.info.ok{background:var(--accent);color:var(--afg)}
+.err{font-size:14px;padding:8px 12px;border-radius:6px;background:rgba(179,38,30,.1);color:var(--danger);margin:0;overflow-wrap:anywhere}
+.linkbtn{background:none;border:0;padding:0;min-height:44px;text-align:left;color:var(--mfg);text-decoration:underline;text-underline-offset:4px;cursor:pointer;font-size:14px}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;cursor:pointer}
+.check input{width:20px;height:20px;accent-color:var(--primary);margin:0}
+.check.off{opacity:.55;cursor:not-allowed}
+input[type=range]{width:100%;height:44px;accent-color:var(--primary);margin:0}
+ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:320px;overflow-y:auto}
+ul.list li{display:flex;align-items:center;gap:4px;border:1px solid var(--border);border-radius:6px;padding:4px 6px;background:var(--card)}
+ul.list li.sel{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
+ul.list .main{flex:1;min-width:0;min-height:44px;text-align:left;background:none;border:0;cursor:pointer;padding:2px 4px}
+ul.list .nm{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500}
+ul.list .ds{display:block;font-size:12px;color:var(--mfg)}
+ul.cls{list-style:none;margin:0;padding:12px;background:var(--muted);border-radius:6px;font-size:14px;display:flex;flex-direction:column;gap:4px}
+ul.cls li{display:flex;justify-content:space-between;gap:8px}
+.gridwrap{overflow-x:auto}
+table.lv{border-collapse:separate;border-spacing:4px}
+table.lv td{padding:0}
+table.lv input{width:72px;height:44px;text-align:center;border:1px solid var(--input);border-radius:6px;font-size:14px}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:var(--mfg)}
+.legend span{display:flex;align-items:center;gap:6px}
+.sq{width:12px;height:12px;border-radius:3px;display:inline-block}
+dl.st{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;font-size:14px}
+dl.st div{background:var(--muted);border-radius:6px;padding:8px 12px;min-width:0}
+dl.st dt{font-size:12px;color:var(--mfg)}
+dl.st dd{margin:0;font-weight:500;overflow-wrap:anywhere}
+footer{font-size:12px;color:var(--mfg);padding-top:16px}
+footer strong{display:block;color:var(--fg);font-weight:500;margin-top:4px}
+dialog{border:0;border-radius:var(--r);padding:20px;width:min(640px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;background:var(--card);color:var(--fg)}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog.fb{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:90;box-shadow:0 0 0 100vmax rgba(0,0,0,.55)}
+dialog h2{font-size:18px;margin:0 0 4px;padding-right:40px}
+dialog .d{font-size:14px;color:var(--mfg);margin:0 0 14px}
+.dlg-x{position:absolute;right:8px;top:8px}
+.cam{position:relative;background:var(--dark);border-radius:var(--r);overflow:hidden;margin-bottom:12px}
+.cam video{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:var(--dark)}
+.cam p{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;margin:0}
+.filebtn{position:relative;overflow:hidden}
+.filebtn input{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
+.filebtn:focus-within{outline:2px solid var(--primary);outline-offset:2px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--dark);color:#fff;padding:10px 16px;border-radius:var(--r);font-size:14px;z-index:100;max-width:calc(100vw - 32px);box-shadow:0 6px 24px rgba(0,0,0,.2);opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+.toast.bad{background:var(--danger)}
+.spin{width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite;display:inline-block}
+@keyframes sp{to{transform:rotate(360deg)}}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
@@ -133,13 +142,13 @@
   <div class="wrap">
     <div>
       <h1>Ukur Lahan</h1>
-      <p class="sub">Luas m² dari foto + perhitungan levelling, dibantu Roboflow</p>
+      <p class="sub">Luas m², hitung tanaman (YOLOv11) dan levelling dari foto, dibantu Roboflow</p>
       <p class="by">Prepared by: Andre Kurniawan, S.S.T., S.T.</p>
     </div>
     <div class="row" id="changeSrc" hidden>
       <span class="sub">Ganti foto:</span>
       <button type="button" class="btn" data-act="camera">📷 Kamera</button>
-      <label class="btn ol filebtn">🖼️ Galeri<input type="file" accept="image/*" data-file /></label>
+      <label class="btn ol filebtn">🖼️ Galeri<input type="file" accept="image/*" data-file aria-label="Pilih foto dari galeri" /></label>
       <button type="button" class="btn ol" data-act="url">🌐 Link web</button>
     </div>
   </div>
@@ -151,17 +160,41 @@
     <div><p class="lbl"><span class="dot" style="background:var(--cut)"></span>Galian</p><p class="val num t-cut" id="sCut">0 m³</p></div>
     <div><p class="lbl"><span class="dot" style="background:var(--fill)"></span>Timbunan</p><p class="val num t-fill" id="sFill">0 m³</p></div>
     <div><p class="lbl">Selisih tanah</p><p class="val num" id="sNet">0 m³</p><p class="s" id="sNetSub">seimbang</p></div>
+    <div class="wide"><p class="lbl"><span class="dot" style="background:var(--plant)"></span>Tanaman</p><p class="val num t-plant" id="sPlant">0</p><p class="s" id="sPlantSub">belum dihitung</p></div>
     <div class="act"><button type="button" class="btn ol full" id="btnCsv">⬇ Unduh CSV</button></div>
   </section>
+
+  <details class="conn" id="conn">
+    <summary>🔌 Koneksi Roboflow <span class="badge" id="connBadge">belum diatur</span></summary>
+    <div class="connbody">
+      <div class="fields" style="grid-template-columns:1fr">
+        <label class="radio"><input type="radio" name="mode" value="server" /><span><b>Server MahirGPT</b><small>Kunci Roboflow disimpan aman di server pemilik website. Butuh internet dan paling stabil bila dibuka lewat alamat website.</small></span></label>
+        <label class="radio"><input type="radio" name="mode" value="direct" /><span><b>Kunci Roboflow saya sendiri</b><small>Langsung ke Roboflow tanpa server. Cocok bila file HTML dibuka dari HP/laptop atau di-hosting sendiri. Kunci hanya disimpan di browser perangkat ini.</small></span></label>
+      </div>
+      <div id="directBox" hidden>
+        <div class="fields">
+          <div><label class="l" for="cfgKey">Roboflow API key (Private)</label><input class="inp" id="cfgKey" type="password" autocomplete="off" placeholder="mis. abc123…" /><p class="help" style="margin-top:4px">Roboflow → Settings → API Keys.</p></div>
+          <div><label class="l" for="cfgML">Model batas lahan</label><input class="inp" id="cfgML" autocomplete="off" placeholder="nama-model/versi, mis. lahan-seg/3" /></div>
+          <div><label class="l" for="cfgMT">Model tanaman YOLOv11</label><input class="inp" id="cfgMT" autocomplete="off" placeholder="nama-model/versi, mis. sawit-yolov11/2" /></div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button type="button" class="btn" id="btnCfgSave">Simpan di perangkat ini</button>
+          <button type="button" class="btn ol" id="btnCfgClear">Hapus kunci</button>
+        </div>
+        <p class="help" style="margin-top:8px">Jangan pakai mode ini di komputer umum. Siapa pun yang memakai browser ini bisa melihat kuncinya.</p>
+      </div>
+      <p class="info" id="connInfo"></p>
+    </div>
+  </details>
 
   <div class="layout">
     <section aria-label="Foto lahan" style="min-width:0">
       <div class="drop" id="drop">
         <h2>Masukkan foto lahan dari atas</h2>
-        <p>Ambil langsung dengan kamera HP, pilih file, atau buka dari link web. Foto drone tegak lurus (ortofoto) memberi hasil luas paling akurat. JPG atau PNG, maksimal 10 MB.</p>
+        <p>Ambil langsung dengan kamera HP, pilih file, atau buka dari link web. Foto drone tegak lurus (ortofoto) memberi hasil paling akurat. JPG atau PNG, maksimal 10 MB.</p>
         <div class="src3">
           <button type="button" class="btn" data-act="camera">📷 Buka kamera</button>
-          <label class="btn ol filebtn">🖼️ Pilih file<input type="file" accept="image/*" data-file /></label>
+          <label class="btn ol filebtn">🖼️ Pilih file<input type="file" accept="image/*" data-file aria-label="Pilih file foto" /></label>
           <button type="button" class="btn ol" data-act="url">🌐 Dari link web</button>
         </div>
         <p style="font-size:12px">Bisa juga seret file foto ke kotak ini.</p>
@@ -177,6 +210,7 @@
     <aside aria-label="Panel pengukuran">
       <div class="tabs" role="tablist">
         <button type="button" role="tab" id="tab-luas" aria-selected="true" aria-controls="pnl-luas">Luas m²</button>
+        <button type="button" role="tab" id="tab-tanam" aria-selected="false" aria-controls="pnl-tanam">Tanaman</button>
         <button type="button" role="tab" id="tab-level" aria-selected="false" aria-controls="pnl-level">Levelling</button>
       </div>
 
@@ -207,7 +241,7 @@
         </section>
 
         <section class="p">
-          <h3>🔎 Deteksi otomatis Roboflow</h3>
+          <h3>🔎 Deteksi batas lahan (Roboflow)</h3>
           <div>
             <div style="display:flex;justify-content:space-between"><label class="l" for="conf">Ambang keyakinan</label><span class="num" id="confVal">40%</span></div>
             <input type="range" id="conf" min="10" max="90" step="5" value="40" />
@@ -228,6 +262,7 @@
             <button type="button" class="btn" id="btnFinish" disabled>Tutup poligon (0)</button>
             <button type="button" class="btn ol" id="btnCancel">Batal</button>
           </div>
+          <button type="button" class="linkbtn" id="btnUndo" hidden>Hapus titik terakhir</button>
         </section>
 
         <section class="p">
@@ -235,6 +270,48 @@
           <p class="help" id="listEmpty" style="font-size:14px">Belum ada area. Jalankan deteksi atau gambar batas manual.</p>
           <ul class="cls" id="clsList" hidden></ul>
           <ul class="list" id="regList"></ul>
+        </section>
+      </div>
+
+      <div id="pnl-tanam" role="tabpanel" aria-labelledby="tab-tanam" hidden>
+        <section class="p">
+          <h3>🌱 Hitung tanaman dengan YOLOv11</h3>
+          <p class="help" style="font-size:14px">Memakai model YOLOv11 yang dilatih di Roboflow (deteksi atau segmentasi), misalnya pohon sawit, kelapa, jagung, atau bibit. Tiap tanaman diberi kotak hijau di foto.</p>
+          <div>
+            <div style="display:flex;justify-content:space-between"><label class="l" for="pconf">Ambang keyakinan</label><span class="num" id="pconfVal">35%</span></div>
+            <input type="range" id="pconf" min="10" max="90" step="5" value="35" />
+          </div>
+          <button type="button" class="btn full" id="btnPlant" disabled>Hitung tanaman</button>
+          <p class="err" id="plantErr" role="alert" hidden></p>
+          <label class="check" id="insideWrap"><input type="checkbox" id="onlyInside" checked /> Hanya hitung di dalam batas lahan</label>
+          <label class="check"><input type="checkbox" id="showPlants" checked /> Tampilkan kotak tanaman di foto</label>
+          <button type="button" class="linkbtn" id="btnClearPlant" hidden>Hapus hasil tanaman</button>
+        </section>
+
+        <section class="p">
+          <h3>Luas untuk kerapatan</h3>
+          <div>
+            <label class="l" for="plarea">Luas (m²)</label>
+            <input class="inp num" id="plarea" inputmode="decimal" placeholder="mis. 10000" />
+            <p class="help" id="plareaHelp" style="margin-top:4px">Isi manual, atau ukur luas di tab Luas terlebih dahulu.</p>
+          </div>
+        </section>
+
+        <section class="p">
+          <h3 id="plantTitle">Hasil hitung</h3>
+          <p class="help" id="plantEmpty" style="font-size:14px">Belum ada tanaman terdeteksi. Masukkan foto lalu klik "Hitung tanaman".</p>
+          <ul class="cls" id="plantCls" hidden></ul>
+          <dl class="st" id="plantStats" hidden>
+            <div><dt>Jumlah tanaman</dt><dd class="num" id="pCount"></dd></div>
+            <div><dt>Rata-rata keyakinan</dt><dd class="num" id="pConfAvg"></dd></div>
+            <div><dt>Kerapatan</dt><dd class="num" id="pDens"></dd></div>
+            <div><dt>Populasi per hektar</dt><dd class="num" id="pHa"></dd></div>
+            <div><dt>Jarak tanam rata-rata</dt><dd class="num" id="pSpace"></dd></div>
+            <div><dt>Rata-rata luas tajuk</dt><dd class="num" id="pCanopy"></dd></div>
+            <div><dt>Tutupan tajuk</dt><dd class="num" id="pCover"></dd></div>
+            <div><dt>Luas dipakai</dt><dd class="num" id="pArea"></dd></div>
+          </dl>
+          <p class="help">Jarak tanam ≈ √(luas ÷ jumlah) untuk pola bujur sangkar. Luas tajuk dari kotak/segmen deteksi dan butuh skala foto.</p>
         </section>
       </div>
 
@@ -259,8 +336,8 @@
             <table class="lv"><caption class="sr">Grid elevasi dan beda tinggi terhadap elevasi rencana</caption><tbody id="gridBody"></tbody></table>
           </div>
           <div class="legend">
-            <span><i class="sq" style="background:color-mix(in srgb,var(--cut) 60%,transparent)"></i>Lebih tinggi → galian</span>
-            <span><i class="sq" style="background:color-mix(in srgb,var(--fill) 60%,transparent)"></i>Lebih rendah → timbunan</span>
+            <span><i class="sq" style="background:rgba(184,97,31,.6)"></i>Lebih tinggi → galian</span>
+            <span><i class="sq" style="background:rgba(46,111,168,.6)"></i>Lebih rendah → timbunan</span>
           </div>
         </section>
 
@@ -289,7 +366,7 @@
   </div>
 
   <footer>
-    Akurasi luas bergantung pada foto tegak lurus dan skala yang benar. Volume levelling memakai metode grid sederhana — untuk pekerjaan besar, verifikasi dengan data survei lapangan.
+    Akurasi luas dan jumlah tanaman bergantung pada foto tegak lurus, skala yang benar, dan kualitas model. Volume levelling memakai metode grid sederhana — untuk pekerjaan besar, verifikasi dengan data survei lapangan.
     <strong>Prepared by: Andre Kurniawan, S.S.T., S.T.</strong>
   </footer>
 </main>
@@ -304,7 +381,7 @@
     <button type="button" class="btn" id="btnShot" disabled>📸 Ambil foto</button>
     <button type="button" class="btn ol" id="btnSwitch">🔄 Ganti kamera</button>
   </div>
-  <label class="btn ol full filebtn">📱 Buka aplikasi kamera HP<input type="file" accept="image/*" capture="environment" data-file /></label>
+  <label class="btn ol full filebtn">📱 Buka aplikasi kamera HP<input type="file" accept="image/*" capture="environment" data-file aria-label="Buka aplikasi kamera HP" /></label>
 </dialog>
 
 <dialog id="urlDlg" aria-labelledby="urlT">
@@ -326,65 +403,114 @@
   "use strict";
   var SITE = "7ee3570e-a028-4efb-99a0-236036ea2dc4";
   var API = "https://mahirgpt.com/api/sites";
+  var RF = "https://serverless.roboflow.com/";
+  var CFG_KEY = "ukurlahan:roboflow";
   var PREPARED_BY = "Andre Kurniawan, S.S.T., S.T.";
   var PALETTE = ["#2F6B4F", "#2E6FA8", "#B8611F", "#7A4FA0", "#A3324F", "#5C7A1F", "#1F7A7A"];
 
-  var $ = function (s) { return document.querySelector(s); };
-  var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
-  var num = function (s) { return parseFloat(String(s).replace(",", ".")); };
-  var fmt = function (n, d) { d = d === undefined ? 2 : d; return Number.isFinite(n) ? n.toLocaleString("id-ID", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–"; };
-  var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  function $(s) { return document.querySelector(s); }
+  function $$(s) { return Array.prototype.slice.call(document.querySelectorAll(s)); }
+  function num(s) { var v = parseFloat(String(s == null ? "" : s).trim().replace(",", ".")); return v; }
+  function fin(n) { return typeof n === "number" && isFinite(n); }
+  function fmt(n, d) { d = d === undefined ? 2 : d; if (!fin(n)) return "–"; try { return n.toLocaleString("id-ID", { minimumFractionDigits: d, maximumFractionDigits: d }); } catch (e) { return n.toFixed(d); } }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function msgOf(x) { if (!x) return ""; if (typeof x === "string") return x; if (x.message) return String(x.message); try { return JSON.stringify(x); } catch (e) { return String(x); } }
 
   var S = {
     file: null, src: null, remote: null, nat: null,
-    regions: [], draft: [], ref: [], mode: "view", sel: null,
-    scale: "gsd", targetMode: "mean", detecting: false,
-    grid: [["10,42","10,35","10,21","10,08"],["10,38","10,27","10,12","9,96"],["10,30","10,15","10,02","9,88"],["10,24","10,10","9,94","9,81"]]
+    regions: [], plants: [], draft: [], ref: [], mode: "view", sel: null,
+    scale: "gsd", targetMode: "mean", busy: null,
+    grid: [["10,42", "10,35", "10,21", "10,08"], ["10,38", "10,27", "10,12", "9,96"], ["10,30", "10,15", "10,02", "9,88"], ["10,24", "10,10", "9,94", "9,81"]]
   };
 
+  /* ---------- pengaturan koneksi ---------- */
+  function loadCfg() {
+    var c = null;
+    try { c = JSON.parse(localStorage.getItem(CFG_KEY) || "null"); } catch (e) { c = null; }
+    if (!c || typeof c !== "object") c = {};
+    if (c.mode !== "server" && c.mode !== "direct") c.mode = location.protocol === "file:" ? "direct" : "server";
+    c.key = c.key || ""; c.ml = c.ml || ""; c.mt = c.mt || "";
+    return c;
+  }
+  var CFG = loadCfg();
+  function saveCfg() { try { localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); return true; } catch (e) { return false; } }
+  function cleanModel(m) {
+    m = String(m || "").trim().replace(/^https?:\/\/[^\/]+\//i, "").replace(/[?#].*$/, "").replace(/^\/+|\/+$/g, "");
+    return m;
+  }
+  function validModel(m) { return /^[A-Za-z0-9._-]+\/\d+$/.test(m); }
+
   /* ---------- geometri ---------- */
-  function area(p) { if (p.length < 3) return 0; var s = 0; for (var i = 0; i < p.length; i++) { var a = p[i], b = p[(i + 1) % p.length]; s += a.x * b.y - b.x * a.y; } return Math.abs(s) / 2; }
-  function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+  function area(p) { if (!p || p.length < 3) return 0; var s = 0; for (var i = 0; i < p.length; i++) { var a = p[i], b = p[(i + 1) % p.length]; s += a.x * b.y - b.x * a.y; } return Math.abs(s) / 2; }
+  function dist(a, b) { return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)); }
   function perim(p) { if (p.length < 2) return 0; var s = 0; for (var i = 0; i < p.length; i++) s += dist(p[i], p[(i + 1) % p.length]); return s; }
-  function cen(p) { var n = p.length || 1; return { x: p.reduce(function (s, q) { return s + q.x; }, 0) / n, y: p.reduce(function (s, q) { return s + q.y; }, 0) / n }; }
+  function cen(p) { var n = p.length || 1, x = 0, y = 0; p.forEach(function (q) { x += q.x; y += q.y; }); return { x: x / n, y: y / n }; }
+  function inside(pt, poly) {
+    var c = false;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      var a = poly[i], b = poly[j];
+      if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < (b.x - a.x) * (pt.y - a.y) / (b.y - a.y) + a.x) c = !c;
+    }
+    return c;
+  }
   function colorFor(l) { var h = 0; for (var i = 0; i < l.length; i++) h = (h * 31 + l.charCodeAt(i)) >>> 0; return PALETTE[h % PALETTE.length]; }
   function levelCalc(g, target, total) {
-    var vals = [].concat.apply([], g).filter(function (v) { return Number.isFinite(v); });
+    var vals = [];
+    g.forEach(function (r) { r.forEach(function (v) { if (fin(v)) vals.push(v); }); });
     var cells = g.length * (g[0] ? g[0].length : 0);
-    var cellArea = cells ? total / cells : 0, cut = 0, fill = 0;
-    vals.forEach(function (v) { var d = v - target; if (d > 0) cut += d * cellArea; else fill += -d * cellArea; });
-    return { cut: cut, fill: fill, mean: vals.length ? vals.reduce(function (s, v) { return s + v; }, 0) / vals.length : 0,
+    var cellArea = cells ? total / cells : 0, cut = 0, fill = 0, sum = 0;
+    vals.forEach(function (v) { sum += v; var d = v - target; if (d > 0) cut += d * cellArea; else fill += -d * cellArea; });
+    return { cut: cut, fill: fill, mean: vals.length ? sum / vals.length : 0,
       min: vals.length ? Math.min.apply(null, vals) : 0, max: vals.length ? Math.max.apply(null, vals) : 0, cellArea: cellArea, count: vals.length };
   }
 
   /* ---------- toast ---------- */
   var tt;
-  function toast(msg, bad) { var t = $("#toast"); t.textContent = msg; t.className = "toast show" + (bad ? " bad" : ""); clearTimeout(tt); tt = setTimeout(function () { t.className = "toast"; }, 3500); }
+  function toast(msg, bad) { var t = $("#toast"); t.textContent = msg; t.className = "toast show" + (bad ? " bad" : ""); clearTimeout(tt); tt = setTimeout(function () { t.className = "toast"; }, 4000); }
 
-  /* ---------- perhitungan turunan ---------- */
+  /* ---------- perhitungan ---------- */
   function mpp() {
     if (S.scale === "gsd") { var g = num($("#gsd").value); return g > 0 ? g / 100 : null; }
     var L = num($("#reflen").value);
-    return S.ref.length === 2 && L > 0 ? L / dist(S.ref[0], S.ref[1]) : null;
+    return S.ref.length === 2 && L > 0 && dist(S.ref[0], S.ref[1]) > 0 ? L / dist(S.ref[0], S.ref[1]) : null;
   }
+  function visibleRegions() { return S.regions.filter(function (r) { return r.visible; }); }
+  function countedPlants() {
+    var regs = visibleRegions();
+    if (!$("#onlyInside").checked || !regs.length) return S.plants;
+    return S.plants.filter(function (p) { return regs.some(function (r) { return inside({ x: p.cx, y: p.cy }, r.points); }); });
+  }
+  function plantAreaPx(p) { return p.points ? area(p.points) : p.w * p.h; }
   function calc() {
     var m = mpp();
-    var areaPx = S.regions.filter(function (r) { return r.visible; }).reduce(function (s, r) { return s + area(r.points); }, 0);
+    var areaPx = visibleRegions().reduce(function (s, r) { return s + area(r.points); }, 0);
     var areaM2 = m ? areaPx * m * m : null;
     var measured = areaM2 && areaM2 > 0 ? areaM2 : null;
     var ai = num($("#lvarea").value);
     var used = ai > 0 ? ai : (measured || 0);
-    var ng = S.grid.map(function (r) { return r.map(function (v) { var n = num(v); return Number.isFinite(n) ? n : NaN; }); });
+    var ng = S.grid.map(function (r) { return r.map(function (v) { var n = num(v); return fin(n) ? n : NaN; }); });
     var mean = levelCalc(ng, 0, 0).mean;
     var tc = num($("#target").value);
-    var target = S.targetMode === "mean" ? mean : (Number.isFinite(tc) ? tc : mean);
-    return { m: m, areaPx: areaPx, areaM2: areaM2, measured: measured, used: used, target: target, res: levelCalc(ng, target, used) };
+    var target = S.targetMode === "mean" ? mean : (fin(tc) ? tc : mean);
+    // tanaman
+    var pl = countedPlants(), pa = num($("#plarea").value);
+    var pArea = pa > 0 ? pa : measured;
+    var canopyPx = pl.reduce(function (s, p) { return s + plantAreaPx(p); }, 0);
+    var plant = {
+      list: pl, n: pl.length, area: pArea,
+      dens: pArea && pl.length ? pl.length / pArea : null,
+      spacing: pArea && pl.length ? Math.sqrt(pArea / pl.length) : null,
+      canopy: m && pl.length ? canopyPx * m * m / pl.length : null,
+      cover: m && pArea && pl.length ? Math.min(100, canopyPx * m * m / pArea * 100) : null,
+      confAvg: pl.length ? pl.reduce(function (s, p) { return s + (p.confidence || 0); }, 0) / pl.length : null
+    };
+    return { m: m, areaPx: areaPx, areaM2: areaM2, measured: measured, used: used, target: target, res: levelCalc(ng, target, used), plant: plant };
   }
 
   /* ---------- render ---------- */
+  function spinBtn(el, busy, busyText, text) { el.innerHTML = busy ? '<span class="spin" aria-hidden="true"></span> ' + busyText : text; }
   function render() {
     var c = calc();
-    // ringkasan
     $("#sArea").textContent = c.areaM2 !== null ? fmt(c.areaM2) + " m²" : fmt(c.areaPx, 0) + " px²";
     $("#sAreaSub").textContent = c.areaM2 !== null ? fmt(c.areaM2 / 10000, 4) + " ha" : "atur skala untuk m²";
     $("#sCut").textContent = fmt(c.res.cut) + " m³";
@@ -392,6 +518,25 @@
     var net = c.res.cut - c.res.fill;
     $("#sNet").textContent = fmt(Math.abs(net)) + " m³";
     $("#sNetSub").textContent = Math.abs(net) < 0.01 ? "seimbang" : net > 0 ? "sisa, perlu dibuang" : "kurang, perlu tanah urug";
+    $("#sPlant").textContent = c.plant.n.toLocaleString("id-ID") + " pohon";
+    $("#sPlantSub").textContent = !S.plants.length ? "belum dihitung" : c.plant.dens ? fmt(c.plant.dens * 10000, 0) + " per ha" : "isi luas untuk kerapatan";
+
+    // koneksi
+    $$("input[name=mode]").forEach(function (r) { r.checked = r.value === CFG.mode; });
+    $("#directBox").hidden = CFG.mode !== "direct";
+    var ready = CFG.mode === "server" || (CFG.key && validModel(cleanModel(CFG.ml || CFG.mt)));
+    $("#connBadge").textContent = CFG.mode === "server" ? "server MahirGPT" : ready ? "kunci sendiri" : "belum diatur";
+    $("#connBadge").className = "badge" + (ready ? " ok" : "");
+    var ci = $("#connInfo");
+    if (CFG.mode === "server") {
+      ci.className = "info";
+      ci.textContent = location.protocol === "file:"
+        ? "File ini dibuka dari perangkat. Server MahirGPT mungkin menolak koneksi dari file lokal — jika deteksi gagal, pilih “Kunci Roboflow saya sendiri”."
+        : "Deteksi memakai kunci ROBOFLOW_API_KEY, ROBOFLOW_MODEL dan ROBOFLOW_MODEL_TANAMAN yang disimpan pemilik website.";
+    } else {
+      ci.className = "info" + (CFG.key ? " ok" : "");
+      ci.textContent = CFG.key ? "Kunci tersimpan di perangkat ini. Model lahan: " + (cleanModel(CFG.ml) || "–") + " · Model tanaman: " + (cleanModel(CFG.mt) || "–") : "Isi API key dan minimal satu model, lalu klik Simpan.";
+    }
 
     // skala
     var si = $("#scaleInfo");
@@ -399,22 +544,26 @@
     else { si.className = "info"; si.textContent = "Skala belum diatur — luas tampil dalam piksel."; }
     $("#scaleGsd").hidden = S.scale !== "gsd";
     $("#scaleLine").hidden = S.scale !== "line";
-    $$("[data-scale]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.scale === S.scale)); });
+    $$("[data-scale]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-scale") === S.scale)); });
     var hasRef = S.ref.length === 2;
-    $("#btnRef").textContent = S.mode === "scale" ? "Klik dua titik di foto…" : hasRef ? "Gambar ulang garis" : "Gambar garis di foto";
+    $("#btnRef").textContent = S.mode === "scale" ? "Klik dua titik di foto… (klik lagi untuk batal)" : hasRef ? "Gambar ulang garis" : "Gambar garis di foto";
     $("#btnRef").className = S.mode === "scale" ? "btn full" : "btn ol full";
     $("#btnRef").disabled = !S.nat;
     $("#btnRefClear").hidden = !hasRef;
     $("#refInfo").textContent = hasRef ? "Garis: " + fmt(dist(S.ref[0], S.ref[1]), 0) + " px" : "Pakai patok, pagar, atau meteran yang terlihat di foto.";
 
-    // tombol
+    // tombol deteksi
     var bd = $("#btnDetect");
-    bd.disabled = !S.nat || S.detecting;
-    bd.innerHTML = S.detecting ? '<span class="spin" aria-hidden="true"></span> Mendeteksi…' : "Jalankan deteksi lahan";
+    bd.disabled = !S.nat || !!S.busy;
+    spinBtn(bd, S.busy === "lahan", "Mendeteksi…", "Jalankan deteksi lahan");
+    var bp = $("#btnPlant");
+    bp.disabled = !S.nat || !!S.busy;
+    spinBtn(bp, S.busy === "tanaman", "Menghitung tanaman…", "Hitung tanaman");
     $("#btnClearRf").hidden = !S.regions.some(function (r) { return r.source === "roboflow"; });
     $("#btnDraw").hidden = S.mode === "draw";
     $("#btnDraw").disabled = !S.nat;
     $("#drawCtl").hidden = S.mode !== "draw";
+    $("#btnUndo").hidden = S.mode !== "draw" || !S.draft.length;
     $("#btnFinish").disabled = S.draft.length < 3;
     $("#btnFinish").textContent = "Tutup poligon (" + S.draft.length + ")";
 
@@ -422,7 +571,7 @@
     $("#listTitle").textContent = "Area terukur (" + S.regions.length + ")";
     $("#listEmpty").hidden = S.regions.length > 0;
     var byClass = {};
-    S.regions.forEach(function (r) { if (r.visible) byClass[r.label] = (byClass[r.label] || 0) + area(r.points); });
+    visibleRegions().forEach(function (r) { byClass[r.label] = (byClass[r.label] || 0) + area(r.points); });
     var keys = Object.keys(byClass);
     $("#clsList").hidden = keys.length < 2;
     $("#clsList").innerHTML = keys.map(function (k) {
@@ -432,16 +581,41 @@
     $("#regList").innerHTML = S.regions.map(function (r) {
       var a = area(r.points), p = perim(r.points), sel = r.id === S.sel;
       return '<li class="' + (sel ? "sel" : "") + '"><button type="button" class="main" data-sel="' + r.id + '" aria-pressed="' + sel + '"><span class="nm"><i class="dot" style="background:' + colorFor(r.label) + '"></i>' +
-        esc(r.label) + (r.confidence !== undefined ? ' <span class="num" style="font-size:12px;color:var(--muted-fg)">' + Math.round(r.confidence * 100) + "%</span>" : "") +
+        esc(r.label) + (fin(r.confidence) ? ' <span class="num" style="font-size:12px;color:var(--mfg)">' + Math.round(r.confidence * 100) + "%</span>" : "") +
         '</span><span class="ds num">' + (c.m ? fmt(a * c.m * c.m) + " m² · keliling " + fmt(p * c.m, 1) + " m" : fmt(a, 0) + " px²") + "</span></button>" +
         '<button type="button" class="btn ghost" data-tog="' + r.id + '" aria-label="' + (r.visible ? "Sembunyikan " : "Tampilkan ") + esc(r.label) + '">' + (r.visible ? "👁" : "🚫") + "</button>" +
         '<button type="button" class="btn ghost" data-del="' + r.id + '" aria-label="Hapus ' + esc(r.label) + '" style="color:var(--danger)">🗑</button></li>';
     }).join("");
 
+    // tanaman
+    var hasRegs = visibleRegions().length > 0;
+    $("#insideWrap").className = "check" + (hasRegs ? "" : " off");
+    $("#onlyInside").disabled = !hasRegs;
+    $("#btnClearPlant").hidden = !S.plants.length;
+    $("#plarea").placeholder = c.measured ? fmt(c.measured) : "mis. 10000";
+    $("#plareaHelp").textContent = c.measured ? "Kosongkan untuk memakai hasil ukur foto: " + fmt(c.measured) + " m²." : "Isi manual, atau ukur luas di tab Luas terlebih dahulu.";
+    var P = c.plant;
+    $("#plantTitle").textContent = "Hasil hitung (" + P.n + (P.n !== S.plants.length ? " dari " + S.plants.length : "") + ")";
+    $("#plantEmpty").hidden = S.plants.length > 0;
+    $("#plantStats").hidden = !S.plants.length;
+    var pc = {};
+    P.list.forEach(function (p) { pc[p.label] = (pc[p.label] || 0) + 1; });
+    var pk = Object.keys(pc);
+    $("#plantCls").hidden = pk.length < 2;
+    $("#plantCls").innerHTML = pk.map(function (k) { return '<li><span>' + esc(k) + '</span><span class="num">' + pc[k] + "</span></li>"; }).join("");
+    $("#pCount").textContent = P.n.toLocaleString("id-ID") + " pohon";
+    $("#pConfAvg").textContent = P.confAvg !== null ? Math.round(P.confAvg * 100) + "%" : "–";
+    $("#pDens").textContent = P.dens ? fmt(P.dens, 4) + " /m²" : "–";
+    $("#pHa").textContent = P.dens ? fmt(P.dens * 10000, 0) + " /ha" : "–";
+    $("#pSpace").textContent = P.spacing ? "± " + fmt(P.spacing, 2) + " m" : "–";
+    $("#pCanopy").textContent = P.canopy !== null ? fmt(P.canopy) + " m²" : "–";
+    $("#pCover").textContent = P.cover !== null ? fmt(P.cover, 1) + "%" : "–";
+    $("#pArea").textContent = P.area ? fmt(P.area) + " m²" : "–";
+
     // levelling
     $("#lvarea").placeholder = c.measured ? fmt(c.measured) : "mis. 1200";
     $("#lvareaHelp").textContent = c.measured ? "Kosongkan untuk memakai hasil ukur foto: " + fmt(c.measured) + " m²." : "Isi manual, atau ukur luas di tab Luas terlebih dahulu.";
-    $$("[data-target]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.target === S.targetMode)); });
+    $$("[data-target]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-target") === S.targetMode)); });
     $("#targetCustomBox").hidden = S.targetMode !== "custom";
     $("#targetMeanInfo").hidden = S.targetMode !== "mean";
     $("#targetMeanInfo").innerHTML = 'Elevasi <span class="num" style="font-weight:600;color:var(--fg)">' + fmt(c.target, 3) + " m</span> — volume galian ≈ timbunan, tanah tidak perlu dibuang atau didatangkan.";
@@ -461,23 +635,34 @@
     $("#stage").className = "stage" + (S.mode !== "view" ? " draw" : "");
     var h = $("#hint");
     h.hidden = S.mode === "view";
-    h.textContent = S.mode === "draw" ? "Klik untuk menambah titik · klik ganda untuk menutup poligon" : "Klik dua titik pada benda yang panjangnya diketahui";
+    h.textContent = S.mode === "draw" ? "Ketuk untuk menambah titik · klik ganda atau “Tutup poligon” untuk selesai" : "Ketuk dua titik pada benda yang panjangnya diketahui";
     $("#meta").textContent = S.nat ? S.nat.w + " × " + S.nat.h + " px" + (c.m ? " · cakupan ≈ " + (S.nat.w * c.m).toFixed(1) + " × " + (S.nat.h * c.m).toFixed(1) + " m" : "") : "";
-    drawOverlay();
+    drawOverlay(c.plant.list);
   }
-
-  function drawOverlay() {
+  function drawOverlay(counted) {
     var svg = $("#ov");
     if (!S.nat) { svg.innerHTML = ""; return; }
     svg.setAttribute("viewBox", "0 0 " + S.nat.w + " " + S.nat.h);
     var u = Math.max(S.nat.w, S.nat.h) / 400, out = "";
-    S.regions.filter(function (r) { return r.visible; }).forEach(function (r) {
+    visibleRegions().forEach(function (r) {
       var col = colorFor(r.label), sel = r.id === S.sel, ce = cen(r.points);
       out += '<g data-id="' + r.id + '" style="cursor:pointer"><polygon points="' + r.points.map(function (p) { return p.x + "," + p.y; }).join(" ") +
-        '" fill="' + col + '" fill-opacity="' + (sel ? 0.45 : 0.25) + '" stroke="' + (sel ? "#FFFFFF" : col) + '" stroke-width="' + (sel ? 3 : 2) + '" vector-effect="non-scaling-stroke"/>' +
+        '" fill="' + col + '" fill-opacity="' + (sel ? 0.45 : 0.22) + '" stroke="' + (sel ? "#FFFFFF" : col) + '" stroke-width="' + (sel ? 3 : 2) + '" vector-effect="non-scaling-stroke"/>' +
         '<text x="' + ce.x + '" y="' + ce.y + '" font-size="' + u * 9 + '" text-anchor="middle" dominant-baseline="middle" fill="#FFFFFF" stroke="#1C2321" stroke-width="' + u * 1.6 +
         '" paint-order="stroke" style="font-family:IBM Plex Sans,sans-serif;font-weight:600;pointer-events:none">' + esc(r.label) + "</text></g>";
     });
+    if ($("#showPlants").checked && S.plants.length) {
+      var ok = {};
+      counted.forEach(function (p) { ok[p.id] = true; });
+      out += '<g pointer-events="none">';
+      S.plants.forEach(function (p) {
+        var c = ok[p.id] ? "#B6F36B" : "#9AA39D", dash = ok[p.id] ? "" : ' stroke-dasharray="4 3"';
+        if (p.points) out += '<polygon points="' + p.points.map(function (q) { return q.x + "," + q.y; }).join(" ") + '" fill="' + c + '" fill-opacity="0.18" stroke="' + c + '" stroke-width="1.5"' + dash + ' vector-effect="non-scaling-stroke"/>';
+        else out += '<rect x="' + (p.cx - p.w / 2) + '" y="' + (p.cy - p.h / 2) + '" width="' + p.w + '" height="' + p.h + '" fill="none" stroke="' + c + '" stroke-width="1.5"' + dash + ' vector-effect="non-scaling-stroke"/>';
+        out += '<circle cx="' + p.cx + '" cy="' + p.cy + '" r="' + u * 1.6 + '" fill="' + c + '" stroke="#1C2321" stroke-width="1" vector-effect="non-scaling-stroke"/>';
+      });
+      out += "</g>";
+    }
     if (S.draft.length) {
       out += '<g pointer-events="none"><polyline points="' + S.draft.map(function (p) { return p.x + "," + p.y; }).join(" ") + '" fill="#F3F4EF" fill-opacity="0.15" stroke="#FFD25A" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>';
       S.draft.forEach(function (p) { out += '<circle cx="' + p.x + '" cy="' + p.y + '" r="' + u * 3 + '" fill="#FFD25A" stroke="#1C2321" stroke-width="1" vector-effect="non-scaling-stroke"/>'; });
@@ -504,13 +689,13 @@
   }
   function colorGrid(target) {
     var diffs = [];
-    S.grid.forEach(function (row) { row.forEach(function (v) { var d = num(v) - target; if (Number.isFinite(d)) diffs.push(Math.abs(d)); }); });
+    S.grid.forEach(function (row) { row.forEach(function (v) { var d = num(v) - target; if (fin(d)) diffs.push(Math.abs(d)); }); });
     var maxAbs = Math.max.apply(null, [0.001].concat(diffs));
     $$("#gridBody input").forEach(function (el) {
       var d = num(el.value) - target;
-      if (!Number.isFinite(d)) { el.style.background = "transparent"; el.title = ""; return; }
-      var t = Math.min(1, Math.abs(d) / maxAbs), pct = Math.round(15 + t * 55);
-      el.style.background = "color-mix(in srgb, var(" + (d > 0 ? "--cut" : "--fill") + ") " + pct + "%, transparent)";
+      if (!fin(d)) { el.style.background = "transparent"; el.title = ""; return; }
+      var a = (0.15 + Math.min(1, Math.abs(d) / maxAbs) * 0.55).toFixed(2);
+      el.style.background = d > 0 ? "rgba(184,97,31," + a + ")" : "rgba(46,111,168," + a + ")";
       el.title = (d > 0 ? "Galian " : "Timbunan ") + fmt(Math.abs(d), 3) + " m";
     });
   }
@@ -522,10 +707,10 @@
   }
 
   /* ---------- foto ---------- */
-  function resetWork() { S.nat = null; S.regions = []; S.draft = []; S.ref = []; S.mode = "view"; S.sel = null; $("#detectErr").hidden = true; }
+  function resetWork() { S.nat = null; S.regions = []; S.plants = []; S.draft = []; S.ref = []; S.mode = "view"; S.sel = null; $("#detectErr").hidden = true; $("#plantErr").hidden = true; }
   function setFile(f) {
     if (!f) return;
-    if (!/^image\//.test(f.type)) { toast("File harus berupa gambar (JPG/PNG).", true); return; }
+    if (f.type && !/^image\//.test(f.type)) { toast("File harus berupa gambar (JPG/PNG).", true); return; }
     if (f.size > 10 * 1024 * 1024) { toast("Ukuran foto maksimal 10 MB.", true); return; }
     if (S.src && S.src.indexOf("blob:") === 0) URL.revokeObjectURL(S.src);
     S.file = f; S.remote = null; S.src = URL.createObjectURL(f);
@@ -538,41 +723,50 @@
     toast("Foto dari link web dibuka.");
   }
   $("#photo").addEventListener("load", function (e) { S.nat = { w: e.target.naturalWidth, h: e.target.naturalHeight }; render(); });
+  $("#photo").addEventListener("error", function () { if (S.src) toast("Foto tidak bisa ditampilkan. Coba foto lain (JPG/PNG).", true); });
 
   $$("[data-file]").forEach(function (inp) {
     inp.addEventListener("change", function () {
       var f = inp.files && inp.files[0]; inp.value = "";
-      if (f) { setFile(f); var d = inp.closest("dialog"); if (d) closeDlg(d); }
+      if (f) { var d = inp.closest("dialog"); if (d) closeDlg(d); setFile(f); }
     });
   });
   var drop = $("#drop");
   drop.addEventListener("dragover", function (e) { e.preventDefault(); drop.classList.add("over"); });
   drop.addEventListener("dragleave", function () { drop.classList.remove("over"); });
-  drop.addEventListener("drop", function (e) { e.preventDefault(); drop.classList.remove("over"); setFile(e.dataTransfer.files && e.dataTransfer.files[0]); });
+  drop.addEventListener("drop", function (e) { e.preventDefault(); drop.classList.remove("over"); setFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); });
 
-  /* ---------- dialog ---------- */
-  function closeDlg(d) { if (d.open) d.close(); }
+  /* ---------- dialog (dengan cadangan untuk browser lama) ---------- */
+  function openDlg(d) {
+    if (typeof d.showModal === "function") { try { d.showModal(); return; } catch (e) {} }
+    d.setAttribute("open", ""); d.classList.add("fb");
+  }
+  function closeDlg(d) {
+    if (typeof d.close === "function" && d.open) d.close();
+    else if (d.hasAttribute("open")) { d.removeAttribute("open"); d.classList.remove("fb"); d.dispatchEvent(new Event("close")); }
+  }
   $$("[data-close]").forEach(function (b) { b.addEventListener("click", function () { closeDlg(b.closest("dialog")); }); });
   $$("[data-act]").forEach(function (b) {
     b.addEventListener("click", function () {
-      if (b.dataset.act === "camera") { $("#camDlg").showModal(); startCam(); }
-      else { $("#urlErr").hidden = true; $("#urlDlg").showModal(); $("#imgUrl").focus(); }
+      if (b.getAttribute("data-act") === "camera") { openDlg($("#camDlg")); startCam(); }
+      else { $("#urlErr").hidden = true; openDlg($("#urlDlg")); $("#imgUrl").focus(); }
     });
   });
 
   // kamera
   var stream = null, facing = "environment";
-  function stopCam() { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+  function stopCam() { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; $("#video").srcObject = null; }
   function camError(msg) { $("#camErr").textContent = msg; $("#camErr").hidden = false; $("#camBox").hidden = true; $("#camBtns").hidden = true; }
   function startCam() {
     stopCam();
     $("#camErr").hidden = true; $("#camBox").hidden = false; $("#camBtns").hidden = false;
     $("#camLoad").hidden = false; $("#btnShot").disabled = true;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camError("Browser ini tidak mendukung kamera langsung. Gunakan tombol “Buka aplikasi kamera HP” di bawah."); return; }
+    if (!window.isSecureContext && location.protocol !== "file:") { camError("Kamera langsung hanya bisa di alamat https. Pakai tombol “Buka aplikasi kamera HP” di bawah."); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camError("Browser ini tidak mendukung kamera langsung. Pakai tombol “Buka aplikasi kamera HP” di bawah."); return; }
     navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
       .then(function (s) {
-        if (!$("#camDlg").open) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
-        stream = s; var v = $("#video"); v.srcObject = s; v.play().catch(function () {});
+        if (!$("#camDlg").hasAttribute("open")) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+        stream = s; var v = $("#video"); v.srcObject = s; var pr = v.play(); if (pr && pr.catch) pr.catch(function () {});
       })
       .catch(function (e) {
         var n = e && e.name;
@@ -587,7 +781,11 @@
     var v = $("#video"); if (!v.videoWidth) return;
     var c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight;
     c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
-    c.toBlob(function (b) { if (!b) return; setFile(new File([b], "kamera-" + Date.now() + ".jpg", { type: "image/jpeg" })); closeDlg($("#camDlg")); }, "image/jpeg", 0.92);
+    c.toBlob(function (b) {
+      if (!b) { toast("Foto gagal diambil, coba lagi.", true); return; }
+      var f; try { f = new File([b], "kamera-" + Date.now() + ".jpg", { type: "image/jpeg" }); } catch (e) { f = b; f.name = "kamera.jpg"; }
+      closeDlg($("#camDlg")); setFile(f);
+    }, "image/jpeg", 0.92);
   });
 
   // link web
@@ -595,7 +793,7 @@
     e.preventDefault();
     var u = $("#imgUrl").value.trim(), er = $("#urlErr"), btn = $("#btnUrl");
     if (!/^https?:\/\/\S+$/i.test(u)) { er.textContent = "Masukkan link lengkap yang diawali https://"; er.hidden = false; return; }
-    er.hidden = true; btn.disabled = true; btn.innerHTML = '<span class="spin" aria-hidden="true"></span> Membuka…';
+    er.hidden = true; btn.disabled = true; spinBtn(btn, true, "Membuka…", "");
     var img = new Image();
     img.onload = function () { btn.disabled = false; btn.textContent = "Buka foto"; $("#imgUrl").value = ""; closeDlg($("#urlDlg")); setUrl(u); };
     img.onerror = function () { btn.disabled = false; btn.textContent = "Buka foto"; er.textContent = "Gambar tidak bisa dibuka. Pastikan link langsung ke file gambar (JPG/PNG) dan bisa diakses publik."; er.hidden = false; };
@@ -609,7 +807,7 @@
   }
   $("#ov").addEventListener("click", function (e) {
     if (!S.nat) return;
-    if (S.mode === "view") { var g = e.target.closest("[data-id]"); S.sel = g ? g.getAttribute("data-id") : null; render(); return; }
+    if (S.mode === "view") { var g = e.target.closest ? e.target.closest("[data-id]") : null; S.sel = g ? g.getAttribute("data-id") : null; render(); return; }
     var p = toImage(e);
     if (S.mode === "draw") S.draft.push(p);
     if (S.mode === "scale") { S.ref = S.ref.length >= 2 ? [p] : S.ref.concat([p]); if (S.ref.length === 2) S.mode = "view"; }
@@ -618,14 +816,13 @@
   $("#ov").addEventListener("dblclick", function (e) { if (S.mode === "draw") { e.preventDefault(); finishDraft(); } });
 
   function finishDraft() {
-    // buang titik ganda akibat klik ganda
     var tol = S.nat ? Math.max(S.nat.w, S.nat.h) / 400 * 2 : 2, pts = [];
     S.draft.forEach(function (p) { if (!pts.length || dist(pts[pts.length - 1], p) > tol) pts.push(p); });
     if (pts.length < 3) { toast("Poligon butuh minimal 3 titik.", true); return; }
     var label = $("#mlabel").value.trim() || "Area manual";
     S.regions.push({ id: "m-" + Date.now(), label: label, points: pts, source: "manual", visible: true });
     S.draft = []; S.mode = "view"; render();
-    toast('Area "' + label + '" ditambahkan.');
+    toast("Area \u201C" + label + "\u201D ditambahkan.");
   }
 
   /* ---------- panel ---------- */
@@ -634,92 +831,183 @@
       $$("[role=tab]").forEach(function (x) { var on = x === t; x.setAttribute("aria-selected", String(on)); $("#" + x.getAttribute("aria-controls")).hidden = !on; });
     });
   });
-  $$("[data-scale]").forEach(function (b) { b.addEventListener("click", function () { S.scale = b.dataset.scale; if (S.mode === "scale") S.mode = "view"; render(); }); });
-  $$("[data-target]").forEach(function (b) { b.addEventListener("click", function () { S.targetMode = b.dataset.target; render(); }); });
-  ["#gsd", "#reflen", "#lvarea", "#target"].forEach(function (s) { $(s).addEventListener("input", render); });
+  $$("[data-scale]").forEach(function (b) { b.addEventListener("click", function () { S.scale = b.getAttribute("data-scale"); if (S.mode === "scale") S.mode = "view"; render(); }); });
+  $$("[data-target]").forEach(function (b) { b.addEventListener("click", function () { S.targetMode = b.getAttribute("data-target"); render(); }); });
+  ["#gsd", "#reflen", "#lvarea", "#target", "#plarea"].forEach(function (s) { $(s).addEventListener("input", render); });
+  ["#onlyInside", "#showPlants"].forEach(function (s) { $(s).addEventListener("change", render); });
   $("#btnRef").addEventListener("click", function () { S.draft = []; if (S.mode === "scale") S.mode = "view"; else { S.mode = "scale"; S.ref = []; } render(); });
   $("#btnRefClear").addEventListener("click", function () { S.ref = []; render(); });
   $("#conf").addEventListener("input", function () { $("#confVal").textContent = $("#conf").value + "%"; });
+  $("#pconf").addEventListener("input", function () { $("#pconfVal").textContent = $("#pconf").value + "%"; });
   $("#btnDraw").addEventListener("click", function () { S.mode = "draw"; S.draft = []; render(); });
   $("#btnFinish").addEventListener("click", finishDraft);
+  $("#btnUndo").addEventListener("click", function () { S.draft.pop(); render(); });
   $("#btnCancel").addEventListener("click", function () { S.draft = []; S.mode = "view"; render(); });
   $("#btnClearRf").addEventListener("click", function () { S.regions = S.regions.filter(function (r) { return r.source !== "roboflow"; }); render(); });
+  $("#btnClearPlant").addEventListener("click", function () { S.plants = []; render(); });
   $("#regList").addEventListener("click", function (e) {
     var b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.sel) S.sel = S.sel === b.dataset.sel ? null : b.dataset.sel;
-    if (b.dataset.tog) S.regions = S.regions.map(function (r) { return r.id === b.dataset.tog ? Object.assign({}, r, { visible: !r.visible }) : r; });
-    if (b.dataset.del) S.regions = S.regions.filter(function (r) { return r.id !== b.dataset.del; });
+    var sel = b.getAttribute("data-sel"), tog = b.getAttribute("data-tog"), del = b.getAttribute("data-del");
+    if (sel) S.sel = S.sel === sel ? null : sel;
+    if (tog) S.regions = S.regions.map(function (r) { if (r.id === tog) r.visible = !r.visible; return r; });
+    if (del) S.regions = S.regions.filter(function (r) { return r.id !== del; });
     render();
   });
   $("#gridBody").addEventListener("input", function (e) {
-    var el = e.target; if (!el.dataset.r) return;
-    S.grid[+el.dataset.r][+el.dataset.c] = el.value; render();
+    var el = e.target; if (!el.hasAttribute("data-r")) return;
+    S.grid[+el.getAttribute("data-r")][+el.getAttribute("data-c")] = el.value; render();
   });
   $("#rows").addEventListener("change", function () { resizeGrid(+$("#rows").value, S.grid[0].length); });
   $("#cols").addEventListener("change", function () { resizeGrid(S.grid.length, +$("#cols").value); });
 
-  /* ---------- Roboflow (lewat server MahirGPT, kunci tidak ada di file ini) ---------- */
-  async function api(path, opts) {
-    var res = await fetch(API + path, opts);
-    var data = null; try { data = await res.json(); } catch (e) {}
-    if (!res.ok || !data || data.ok === false) throw new Error((data && data.message) || "Permintaan gagal (" + res.status + ")");
+  // koneksi
+  $$("input[name=mode]").forEach(function (r) { r.addEventListener("change", function () { CFG.mode = r.value; saveCfg(); render(); }); });
+  $("#cfgKey").value = CFG.key; $("#cfgML").value = CFG.ml; $("#cfgMT").value = CFG.mt;
+  $("#btnCfgSave").addEventListener("click", function () {
+    var key = $("#cfgKey").value.trim(), ml = cleanModel($("#cfgML").value), mt = cleanModel($("#cfgMT").value);
+    if (!key) { toast("Isi Roboflow API key dulu.", true); return; }
+    if (!ml && !mt) { toast("Isi minimal satu model (lahan atau tanaman).", true); return; }
+    if ((ml && !validModel(ml)) || (mt && !validModel(mt))) { toast("Format model harus nama-model/versi, contoh: sawit-yolov11/2", true); return; }
+    CFG.key = key; CFG.ml = ml; CFG.mt = mt; $("#cfgML").value = ml; $("#cfgMT").value = mt;
+    toast(saveCfg() ? "Pengaturan Roboflow disimpan di perangkat ini." : "Browser menolak penyimpanan; pengaturan hanya berlaku sampai halaman ditutup.");
+    render();
+  });
+  $("#btnCfgClear").addEventListener("click", function () { CFG.key = ""; $("#cfgKey").value = ""; saveCfg(); toast("Kunci dihapus dari perangkat ini."); render(); });
+  if (CFG.mode === "direct" && !CFG.key) $("#conn").open = true;
+  /* ---------- Roboflow / YOLOv11 ---------- */
+  async function readJson(res) { var t = ""; try { t = await res.text(); } catch (e) {} try { return JSON.parse(t); } catch (e) { return t ? { message: t.slice(0, 200) } : null; } }
+  async function mahir(path, opts) {
+    var res;
+    try { res = await fetch(API + path, opts); }
+    catch (e) { throw new Error("Tidak bisa terhubung ke server MahirGPT. Periksa internet, atau pilih “Kunci Roboflow saya sendiri” di Koneksi Roboflow."); }
+    var data = await readJson(res);
+    if (!res.ok || !data || data.ok === false) throw new Error(msgOf(data && (data.message || data.error)) || "Permintaan gagal (" + res.status + ")");
     return data;
   }
   async function uploadPhoto(file) {
     var form = new FormData(); form.append("file", file, file.name || "foto.jpg");
-    var d = await api("/files?site=" + SITE + "&folder=lahan", { method: "POST", headers: { Accept: "application/json" }, body: form });
+    var d = await mahir("/files?site=" + SITE + "&folder=lahan", { method: "POST", headers: { Accept: "application/json" }, body: form });
+    if (!d.file || !d.file.id) throw new Error("Unggah foto gagal.");
     return API + "/file?site=" + SITE + "&id=" + encodeURIComponent(d.file.id);
   }
-  async function runRoboflow(url) {
-    var params = { image: url, confidence: String($("#conf").value), overlap: "30" };
-    var d = await api("/call?site=" + SITE + "&name=roboflow&params=" + encodeURIComponent(JSON.stringify(params)),
+  function photoBase64() {
+    var img = $("#photo"), max = 2048;
+    var k = Math.min(1, max / Math.max(S.nat.w, S.nat.h));
+    var c = document.createElement("canvas");
+    c.width = Math.round(S.nat.w * k); c.height = Math.round(S.nat.h * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.9).split(",")[1];
+  }
+  async function rfDirect(model, conf) {
+    var m = cleanModel(model);
+    if (!CFG.key) throw new Error("API key Roboflow belum diisi di Koneksi Roboflow.");
+    if (!validModel(m)) throw new Error("Model belum diisi atau formatnya salah (harus nama-model/versi) di Koneksi Roboflow.");
+    var url = RF + m + "?api_key=" + encodeURIComponent(CFG.key) + "&confidence=" + conf + "&overlap=30&format=json";
+    var opts = { method: "POST" };
+    if (!S.file && S.remote) url += "&image=" + encodeURIComponent(S.remote);
+    else {
+      var b64;
+      try { b64 = photoBase64(); } catch (e) { throw new Error("Foto tidak bisa dibaca untuk dikirim ke Roboflow."); }
+      opts.headers = { "Content-Type": "application/x-www-form-urlencoded" }; opts.body = b64;
+    }
+    var res;
+    try { res = await fetch(url, opts); } catch (e) { throw new Error("Tidak bisa terhubung ke Roboflow. Periksa koneksi internet."); }
+    var data = await readJson(res);
+    if (!res.ok) {
+      var msg = msgOf(data && (data.message || data.error));
+      if (res.status === 401 || res.status === 403) msg = "API key ditolak Roboflow. Pastikan memakai Private API Key dari workspace pemilik model.";
+      if (res.status === 404) msg = "Model “" + m + "” tidak ditemukan. Cek nama dan versi model di Roboflow (Deploy → Hosted API).";
+      throw new Error(msg || "Roboflow menolak permintaan (" + res.status + ")");
+    }
+    return data;
+  }
+  async function rfServer(apiName, conf) {
+    var url = S.remote;
+    if (!url && S.file) { url = await uploadPhoto(S.file); S.remote = url; }
+    if (!url) throw new Error("Foto belum tersedia.");
+    var params = { image: url, confidence: String(conf), overlap: "30" };
+    var d = await mahir("/call?site=" + SITE + "&name=" + apiName + "&params=" + encodeURIComponent(JSON.stringify(params)),
       { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" }, body: "{}" });
-    var data = d.data || {}, preds = data.predictions || [];
+    return d.data;
+  }
+  function parsePreds(data) {
+    if (typeof data === "string") { try { data = JSON.parse(data); } catch (e) { data = null; } }
+    if (!data || typeof data !== "object") throw new Error("Jawaban Roboflow tidak dikenali.");
+    if (data.error || (data.message && !data.predictions)) throw new Error(msgOf(data.error || data.message));
+    var preds = Array.isArray(data.predictions) ? data.predictions : [];
     var rw = Number(data.image && data.image.width) || S.nat.w, rh = Number(data.image && data.image.height) || S.nat.h;
     var kx = S.nat.w / rw, ky = S.nat.h / rh;
-    return preds.map(function (p, i) {
-      var pts;
-      if (p.points && p.points.length >= 3) pts = p.points.map(function (q) { return { x: q.x * kx, y: q.y * ky }; });
-      else {
-        var x0 = (p.x - p.width / 2) * kx, y0 = (p.y - p.height / 2) * ky, x1 = (p.x + p.width / 2) * kx, y1 = (p.y + p.height / 2) * ky;
-        pts = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
-      }
-      return { id: "rf-" + Date.now() + "-" + i, label: p["class"] || "objek", points: pts, source: "roboflow", confidence: p.confidence, visible: true };
+    return preds.filter(function (p) { return p && fin(Number(p.x)) && fin(Number(p.y)); }).map(function (p) {
+      var pts = Array.isArray(p.points) && p.points.length >= 3 ? p.points.map(function (q) { return { x: q.x * kx, y: q.y * ky }; }) : null;
+      return { label: String(p["class"] || "objek"), confidence: Number(p.confidence) || 0, cx: p.x * kx, cy: p.y * ky, w: (Number(p.width) || 0) * kx, h: (Number(p.height) || 0) * ky, points: pts };
     });
   }
+  async function detect(kind) {
+    var conf = kind === "lahan" ? $("#conf").value : $("#pconf").value;
+    var data = CFG.mode === "direct"
+      ? await rfDirect(kind === "lahan" ? CFG.ml : CFG.mt, conf)
+      : await rfServer(kind === "lahan" ? "roboflow" : "yolo_tanaman", conf);
+    return parsePreds(data);
+  }
+  function helpText(kind) {
+    return CFG.mode === "direct" ? "" : kind === "lahan"
+      ? " Pastikan pemilik website sudah menyimpan ROBOFLOW_API_KEY dan ROBOFLOW_MODEL."
+      : " Pastikan pemilik website sudah menyimpan ROBOFLOW_API_KEY dan ROBOFLOW_MODEL_TANAMAN (model YOLOv11).";
+  }
   $("#btnDetect").addEventListener("click", async function () {
-    if (!S.nat || (!S.file && !S.remote)) return;
-    S.detecting = true; $("#detectErr").hidden = true; render();
+    if (!S.nat || S.busy) return;
+    S.busy = "lahan"; $("#detectErr").hidden = true; render();
     try {
-      var url = S.remote;
-      if (!url && S.file) { url = await uploadPhoto(S.file); S.remote = url; }
-      var found = await runRoboflow(url);
+      var found = (await detect("lahan")).map(function (d, i) {
+        var pts = d.points || [{ x: d.cx - d.w / 2, y: d.cy - d.h / 2 }, { x: d.cx + d.w / 2, y: d.cy - d.h / 2 }, { x: d.cx + d.w / 2, y: d.cy + d.h / 2 }, { x: d.cx - d.w / 2, y: d.cy + d.h / 2 }];
+        return { id: "rf-" + Date.now() + "-" + i, label: d.label, points: pts, source: "roboflow", confidence: d.confidence, visible: true };
+      });
       S.regions = S.regions.filter(function (r) { return r.source !== "roboflow"; }).concat(found);
       toast(found.length ? found.length + " area terdeteksi." : "Roboflow tidak menemukan area. Coba turunkan ambang keyakinan.");
     } catch (e) {
-      $("#detectErr").textContent = (e && e.message ? e.message : "Deteksi gagal.") + " Pastikan ROBOFLOW_API_KEY dan ROBOFLOW_MODEL sudah disimpan, dan koneksi internet aktif.";
+      $("#detectErr").textContent = (e && e.message ? e.message : "Deteksi gagal.") + helpText("lahan");
       $("#detectErr").hidden = false;
-    } finally { S.detecting = false; render(); }
+    } finally { S.busy = null; render(); }
+  });
+  $("#btnPlant").addEventListener("click", async function () {
+    if (!S.nat || S.busy) return;
+    S.busy = "tanaman"; $("#plantErr").hidden = true; render();
+    try {
+      S.plants = (await detect("tanaman")).map(function (d, i) { d.id = "pl-" + i; return d; });
+      toast(S.plants.length ? S.plants.length + " tanaman terdeteksi." : "Tidak ada tanaman terdeteksi. Coba turunkan ambang keyakinan atau pakai foto lebih dekat.");
+    } catch (e) {
+      $("#plantErr").textContent = (e && e.message ? e.message : "Hitung tanaman gagal.") + helpText("tanaman");
+      $("#plantErr").hidden = false;
+    } finally { S.busy = null; render(); }
   });
 
   /* ---------- CSV ---------- */
   $("#btnCsv").addEventListener("click", function () {
-    var c = calc(), m = c.m;
+    var c = calc(), m = c.m, P = c.plant;
     var rows = [["Laporan", "Ukur Lahan", new Date().toLocaleDateString("id-ID"), ""], ["Prepared by", PREPARED_BY, "", ""], ["Bagian", "Nama", "Nilai", "Satuan"]];
     S.regions.forEach(function (r) { var a = area(r.points); rows.push(["Area", r.label, m ? (a * m * m).toFixed(2) : a.toFixed(0), m ? "m2" : "px2"]); });
     rows.push(["Ringkasan", "Total luas", c.areaM2 !== null ? c.areaM2.toFixed(2) : c.areaPx.toFixed(0), c.areaM2 !== null ? "m2" : "px2"]);
+    rows.push(["Tanaman", "Jumlah", String(P.n), "pohon"]);
+    var pc = {}; P.list.forEach(function (p) { pc[p.label] = (pc[p.label] || 0) + 1; });
+    Object.keys(pc).forEach(function (k) { rows.push(["Tanaman", "Jenis: " + k, String(pc[k]), "pohon"]); });
+    if (P.dens) { rows.push(["Tanaman", "Populasi per hektar", (P.dens * 10000).toFixed(0), "pohon/ha"]); rows.push(["Tanaman", "Jarak tanam rata-rata", P.spacing.toFixed(2), "m"]); }
+    if (P.canopy !== null) rows.push(["Tanaman", "Rata-rata luas tajuk", P.canopy.toFixed(2), "m2"]);
+    if (P.cover !== null) rows.push(["Tanaman", "Tutupan tajuk", P.cover.toFixed(1), "%"]);
     rows.push(["Levelling", "Luas dipakai", c.used.toFixed(2), "m2"]);
     rows.push(["Levelling", "Elevasi rencana", c.target.toFixed(3), "m"]);
     rows.push(["Levelling", "Galian", c.res.cut.toFixed(2), "m3"]);
     rows.push(["Levelling", "Timbunan", c.res.fill.toFixed(2), "m3"]);
     rows.push(["Levelling", "Selisih (galian - timbunan)", (c.res.cut - c.res.fill).toFixed(2), "m3"]);
-    S.grid.forEach(function (row, r) { row.forEach(function (v, k) { rows.push(["Elevasi", "B" + (r + 1) + "K" + (k + 1), v.replace(",", "."), "m"]); }); });
-    var csv = rows.map(function (r) { return r.map(function (x) { return '"' + String(x).replace(/"/g, '""') + '"'; }).join(";"); }).join("\n");
+    S.grid.forEach(function (row, r) { row.forEach(function (v, k) { rows.push(["Elevasi", "B" + (r + 1) + "K" + (k + 1), String(v).replace(",", "."), "m"]); }); });
+    var csv = rows.map(function (r) { return r.map(function (x) { return '"' + String(x).replace(/"/g, '""') + '"'; }).join(";"); }).join("\r\n");
+    var blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+    var name = "laporan-lahan-" + new Date().toISOString().slice(0, 10) + ".csv";
+    if (window.navigator && window.navigator.msSaveOrOpenBlob) { window.navigator.msSaveOrOpenBlob(blob, name); return; }
     var a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
-    a.download = "laporan-lahan-" + new Date().toISOString().slice(0, 10) + ".csv";
+    a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1500);
+    toast("Laporan CSV diunduh.");
   });
 
   buildGrid();
