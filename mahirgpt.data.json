@@ -1,0 +1,14 @@
+{
+  "collections": {},
+  "files": {
+    "lahan": { "upload": "public", "read": "public", "delete": "admin", "types": ["image"], "maxMB": 10 }
+  },
+  "api": {
+    "roboflow": {
+      "url": "https://serverless.roboflow.com/{{secret.ROBOFLOW_MODEL}}?api_key={{secret.ROBOFLOW_API_KEY}}&format=json",
+      "method": "POST",
+      "params": ["image", "confidence", "overlap"],
+      "access": "public"
+    }
+  }
+}
