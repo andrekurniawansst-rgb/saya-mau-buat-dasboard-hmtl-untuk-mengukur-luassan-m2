@@ -140,6 +140,8 @@ dialog .d{font-size:14px;color:var(--mfg);margin:0 0 14px}
 .livebar{display:grid;gap:8px;margin-bottom:12px}
 @media(min-width:560px){.livebar .lrow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}}
 .livebar .lrow{display:grid;gap:8px}
+.diag{list-style:none;margin:0;padding:8px 12px;background:var(--muted);border-radius:6px;font-size:13px;display:grid;gap:2px;overflow-wrap:anywhere}
+.diag b{font-weight:600}
 .filebtn{position:relative;overflow:hidden}
 .filebtn input{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
 .filebtn:focus-within{outline:2px solid var(--primary);outline-offset:2px}
@@ -432,6 +434,8 @@ window.onerror = function (msg, src, line) {
       <button type="button" class="btn" id="btnLive">▶ Mulai deteksi live</button>
     </div>
     <p class="info" id="liveInfo" aria-live="polite">Deteksi live mulai otomatis saat kamera terbuka.</p>
+    <ul class="diag" id="liveDiag" aria-label="Pemeriksaan deteksi live"></ul>
+    <button type="button" class="linkbtn" id="btnGoConn">Buka pengaturan Koneksi Roboflow</button>
   </div>
   <div class="g2" id="camBtns" style="margin-bottom:8px">
     <button type="button" class="btn" id="btnShot" disabled>📸 Ambil foto</button>
@@ -486,6 +490,24 @@ window.onerror = function (msg, src, line) {
   var CFG_KEY = "ukurlahan:roboflow";
   var PREPARED_BY = "Andre Kurniawan, S.S.T., S.T.";
   var PALETTE = ["#2F6B4F", "#2E6FA8", "#B8611F", "#7A4FA0", "#A3324F", "#5C7A1F", "#1F7A7A"];
+  var UA = navigator.userAgent || "";
+  var IS_ANDROID = /Android/i.test(UA);
+  var IN_APP = /; wv\)|FBAN|FBAV|Instagram|WhatsApp|Line\/|MicroMessenger|TikTok/i.test(UA);
+  var IN_FRAME = (function () { try { return window.self !== window.top; } catch (e) { return true; } })();
+
+  /* fetch dengan batas waktu, supaya live tidak "diam" saat internet lambat */
+  function tfetch(url, opts, ms) {
+    ms = ms || 20000; opts = opts || {};
+    var ctl = window.AbortController ? new AbortController() : null;
+    if (ctl) opts.signal = ctl.signal;
+    return new Promise(function (res, rej) {
+      var t = setTimeout(function () {
+        if (ctl) ctl.abort();
+        var e = new Error("Waktu habis (" + ms / 1000 + " dtk). Internet lambat atau server tidak menjawab."); e.timeout = true; rej(e);
+      }, ms);
+      fetch(url, opts).then(function (r) { clearTimeout(t); res(r); }, function (e) { clearTimeout(t); rej(e); });
+    });
+  }
 
   function $(s) { return document.querySelector(s); }
   function $$(s) { return Array.prototype.slice.call(document.querySelectorAll(s)); }
@@ -853,27 +875,63 @@ window.onerror = function (msg, src, line) {
   // kamera
   var stream = null, facing = "environment";
   function stopCam() { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; $("#video").srcObject = null; }
-  function camError(msg) { $("#camErr").textContent = msg; $("#camErr").hidden = false; $("#camBox").hidden = true; $("#camBtns").hidden = true; }
+  var camReadyDone = false, diag = { cam: "belum dibuka", last: "belum ada" };
+  function camError(msg) {
+    $("#camErr").textContent = msg; $("#camErr").hidden = false; $("#camBox").hidden = true; $("#camBtns").hidden = true;
+    diag.cam = "✗ gagal dibuka"; diagRender();
+    liveInfo("Deteksi live butuh kamera di halaman. Perbaiki masalah kamera di atas dulu.", "err");
+  }
+  function blockedMsg() {
+    if (IN_FRAME) return "Kamera diblokir karena halaman dibuka di dalam jendela pratinjau. Buka link website langsung di tab baru Chrome.";
+    if (IN_APP) return "Browser di dalam aplikasi (WhatsApp/Instagram/Facebook) memblokir kamera. Ketuk tombol “🌐 Buka di Chrome” di atas, atau salin link lalu buka di Chrome.";
+    return "Izin kamera ditolak. Di Chrome Android: ketuk ikon gembok/pengaturan di kolom alamat → Izin → Kamera → Izinkan, lalu muat ulang halaman. Bisa juga pakai tombol “Buka aplikasi kamera HP”.";
+  }
   function startCam() {
     stopCam();
+    camReadyDone = false; diag.cam = "membuka…"; diag.last = "belum ada"; diagRender();
     $("#camErr").hidden = true; $("#camBox").hidden = false; $("#camBtns").hidden = false;
-    $("#camLoad").hidden = false; $("#btnShot").disabled = true;
-    if (!window.isSecureContext && location.protocol !== "file:") { camError("Kamera langsung hanya bisa di alamat https. Pakai tombol “Buka aplikasi kamera HP” di bawah."); return; }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camError("Browser ini tidak mendukung kamera langsung. Pakai tombol “Buka aplikasi kamera HP” di bawah."); return; }
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+    $("#camLoad").hidden = false; $("#camLoad").textContent = "Membuka kamera…"; $("#btnShot").disabled = true;
+    if (location.protocol === "file:") { camError("Halaman dibuka sebagai file, jadi Chrome tidak mengizinkan kamera langsung. Buka lewat link website (https), atau pakai tombol “Buka aplikasi kamera HP”."); return; }
+    if (!window.isSecureContext) { camError("Kamera langsung hanya bisa di alamat https. Pakai tombol “Buka aplikasi kamera HP” di bawah."); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camError((IN_APP ? blockedMsg() + " " : "") + "Browser ini tidak mendukung kamera langsung. Pakai tombol “Buka aplikasi kamera HP” di bawah."); return; }
+    function ask(c) { return navigator.mediaDevices.getUserMedia(c); }
+    ask({ video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
+      .then(null, function (e) {
+        var n = e && e.name;
+        if (n === "NotAllowedError" || n === "SecurityError" || n === "PermissionDeniedError") throw e;
+        return ask({ video: true, audio: false }); /* coba lagi dengan pengaturan paling sederhana */
+      })
       .then(function (s) {
         if (!$("#camDlg").hasAttribute("open")) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
-        stream = s; var v = $("#video"); v.srcObject = s; var pr = v.play(); if (pr && pr.catch) pr.catch(function () {});
+        stream = s; var v = $("#video"); v.muted = true; v.setAttribute("playsinline", ""); v.srcObject = s;
+        var pr = v.play(); if (pr && pr.catch) pr.catch(function () { $("#camLoad").textContent = "Ketuk di sini untuk menampilkan kamera"; });
+        var tries = 0;
+        (function poll() { if (camReadyDone || !stream) return; camReady(); if (!camReadyDone && tries++ < 60) setTimeout(poll, 250); else if (!camReadyDone) $("#camLoad").textContent = "Kamera terbuka tetapi gambar belum muncul. Ketuk di sini atau tekan “Ganti kamera”."; })();
       })
-      .catch(function (e) {
+      .then(null, function (e) {
         var n = e && e.name;
-        camError(n === "NotAllowedError" ? "Izin kamera ditolak. Izinkan kamera di pengaturan browser, atau pakai tombol “Buka aplikasi kamera HP”."
-          : n === "NotFoundError" ? "Kamera tidak ditemukan di perangkat ini." : "Kamera tidak bisa dibuka. Pakai tombol “Buka aplikasi kamera HP” di bawah.");
+        camError(n === "NotAllowedError" || n === "SecurityError" || n === "PermissionDeniedError" ? blockedMsg()
+          : n === "NotFoundError" || n === "DevicesNotFoundError" ? "Kamera tidak ditemukan di perangkat ini."
+          : n === "NotReadableError" || n === "TrackStartError" ? "Kamera sedang dipakai aplikasi lain. Tutup aplikasi kamera/video call lain, lalu coba lagi."
+          : "Kamera tidak bisa dibuka (" + (n || msgOf(e) || "tidak diketahui") + "). Pakai tombol “Buka aplikasi kamera HP” di bawah.");
       });
   }
-  $("#video").addEventListener("loadeddata", function () {
+  function camReady() {
+    var v = $("#video");
+    if (camReadyDone || !stream || !v.videoWidth) return;
+    camReadyDone = true;
     $("#camLoad").hidden = true; $("#btnShot").disabled = false;
+    diag.cam = "✓ aktif (" + v.videoWidth + "×" + v.videoHeight + ")"; diagRender();
     if (live.auto || live.on) liveStart();
+  }
+  ["loadeddata", "loadedmetadata", "playing", "resize"].forEach(function (ev) { $("#video").addEventListener(ev, camReady); });
+  $("#camBox").addEventListener("click", function () {
+    var v = $("#video"); if (!stream) return;
+    var pr = v.play(); if (pr && pr.then) pr.then(camReady, function () {});
+  });
+  $("#btnGoConn").addEventListener("click", function () {
+    closeDlg($("#camDlg")); var c = $("#conn"); c.open = true;
+    if (c.scrollIntoView) c.scrollIntoView({ behavior: "smooth", block: "start" });
   });
   $("#camDlg").addEventListener("close", function () { liveStop(); stopCam(); });
   $("#btnSwitch").addEventListener("click", function () { facing = facing === "environment" ? "user" : "environment"; startCam(); });
@@ -983,7 +1041,8 @@ window.onerror = function (msg, src, line) {
     }, function () { return null; });
   }
   function mahir(path, opts) {
-    return fetch(API + path, opts).then(null, function () {
+    return tfetch(API + path, opts, 25000).then(null, function (e) {
+      if (e && e.timeout) throw e;
       throw new Error("Tidak bisa terhubung ke server MahirGPT. Periksa internet, atau pilih “Kunci Roboflow saya sendiri” di Koneksi Roboflow.");
     }).then(function (res) {
       return readJson(res).then(function (data) {
@@ -1021,7 +1080,8 @@ window.onerror = function (msg, src, line) {
         try { b64 = photoBase64(); } catch (e) { throw new Error("Foto tidak bisa dibaca untuk dikirim ke Roboflow."); }
         opts.headers = { "Content-Type": "application/x-www-form-urlencoded" }; opts.body = b64;
       }
-      return fetch(url, opts).then(null, function () {
+      return tfetch(url, opts, 20000).then(null, function (e) {
+        if (e && e.timeout) throw e;
         throw new Error("Tidak bisa terhubung ke Roboflow. Periksa koneksi internet.");
       }).then(function (res) {
         return readJson(res).then(function (data) {
@@ -1114,6 +1174,18 @@ window.onerror = function (msg, src, line) {
     return "";
   }
   function liveInfo(text, cls) { var el = $("#liveInfo"); el.className = cls || "info"; el.textContent = text; }
+  function diagRender() {
+    var m = cleanModel(live.kind === "lahan" ? CFG.ml : CFG.mt);
+    var addr = location.protocol === "file:" ? "✗ dibuka sebagai file — pakai link https"
+      : IN_FRAME ? "⚠ di dalam pratinjau — buka di tab baru"
+      : IN_APP ? "⚠ browser di dalam aplikasi — buka di Chrome"
+      : window.isSecureContext ? "✓ https" : "✗ bukan https";
+    var keys = CFG.mode === "server"
+      ? "disimpan di server MahirGPT (wajib diisi pemilik website)"
+      : (CFG.key ? "✓ API key" : "✗ API key kosong") + " · " + (validModel(m) ? "✓ model " + m : "✗ model " + (live.kind === "lahan" ? "lahan" : "tanaman") + " kosong");
+    var items = [["Kamera", diag.cam], ["Alamat", addr], ["Koneksi", CFG.mode === "server" ? "Server MahirGPT (lebih lambat)" : "Kunci Roboflow sendiri (cepat)"], ["Kunci & model", keys], ["Frame terakhir", diag.last]];
+    $("#liveDiag").innerHTML = items.map(function (i) { return "<li><b>" + i[0] + ":</b> " + esc(i[1]) + "</li>"; }).join("");
+  }
   function liveUI() {
     $("#btnLive").innerHTML = live.on ? "■ Hentikan live" : "▶ Mulai deteksi live";
     $("#btnLive").className = live.on ? "btn ol" : "btn";
@@ -1146,6 +1218,10 @@ window.onerror = function (msg, src, line) {
     return c;
   }
   function liveDetect(kind) {
+    /* dibungkus Promise: kalau ada error di tengah jalan, live tidak "macet" diam-diam */
+    return Promise.resolve().then(function () { return liveDetectRun(kind); });
+  }
+  function liveDetectRun(kind) {
     var v = $("#video"), VW = v.videoWidth, VH = v.videoHeight;
     var conf = kind === "lahan" ? $("#conf").value : $("#pconf").value;
     if (CFG.mode === "direct") {
@@ -1172,6 +1248,7 @@ window.onerror = function (msg, src, line) {
       live.inflight = false;
       if (!live.on || kind !== live.kind) return;
       live.preds = list; live.ms = Date.now() - t0; liveDraw();
+      diag.last = "✓ " + (live.ms / 1000).toFixed(1) + " dtk, " + list.length + " objek"; diagRender();
       liveInfo((list.length ? list.length + (kind === "tanaman" ? " tanaman" : " area") + " terdeteksi" : "Belum ada yang terdeteksi — dekatkan atau turunkan ambang keyakinan") +
         " · " + (live.ms / 1000).toFixed(1) + " dtk per frame. Ketuk “Ambil foto” untuk menyimpan hasil.", "info ok");
     }).then(function () {
@@ -1179,13 +1256,17 @@ window.onerror = function (msg, src, line) {
     }, function (e) {
       live.inflight = false;
       liveStop();
-      liveInfo("Deteksi live berhenti: " + (e && e.message ? e.message : "gagal") + helpText(kind), "err");
+      var em = e && e.message ? e.message : "gagal";
+      diag.last = "✗ " + em; diagRender();
+      liveInfo("Deteksi live berhenti: " + em + helpText(kind) +
+        (CFG.mode === "server" ? " Saran: ketuk “Buka pengaturan Koneksi Roboflow” di bawah → pilih “Kunci Roboflow saya sendiri” → isi API key dan model." : " Ketuk “Mulai deteksi live” untuk mencoba lagi."), "err");
     });
   }
   function liveStart() {
+    diagRender();
     var msg = liveModelMsg();
-    if (msg) { live.on = false; liveUI(); liveInfo(msg, "err"); return; }
-    if (!stream) return;
+    if (msg) { live.on = false; liveUI(); liveInfo(msg + " Ketuk “Buka pengaturan Koneksi Roboflow” di bawah.", "err"); return; }
+    if (!stream || !camReadyDone) { liveInfo("Menunggu kamera siap…"); return; }
     if (!live.on) { live.on = true; live.preds = []; liveInfo("Mendeteksi… (frame pertama bisa butuh beberapa detik)"); }
     liveUI(); liveDraw();
     if (!live.inflight && !live.timer) liveTick();
@@ -1202,7 +1283,7 @@ window.onerror = function (msg, src, line) {
   });
   $$("[data-lk]").forEach(function (b) {
     b.addEventListener("click", function () {
-      live.kind = b.getAttribute("data-lk"); live.preds = []; liveDraw(); liveUI();
+      live.kind = b.getAttribute("data-lk"); live.preds = []; liveDraw(); liveUI(); diagRender();
       if (live.on) { var msg = liveModelMsg(); if (msg) { liveStop(); liveInfo(msg, "err"); } else liveInfo("Mengganti model…"); }
     });
   });
@@ -1256,6 +1337,15 @@ window.onerror = function (msg, src, line) {
     $("#btnIos").className = "btn";
     var seen = false; try { seen = localStorage.getItem("ukurlahan:iosTip") === "1"; } catch (e) {}
     if (!seen) { try { localStorage.setItem("ukurlahan:iosTip", "1"); } catch (e) {} setTimeout(function () { openDlg($("#iosDlg")); }, 600); }
+  })();
+
+  /* ---------- Android: keluar dari browser WhatsApp/Instagram ke Chrome ---------- */
+  (function () {
+    if (!IS_ANDROID || !IN_APP || location.protocol !== "https:") return;
+    var b = $("#btnChrome");
+    b.href = "intent://" + location.host + location.pathname + location.search + "#Intent;scheme=https;package=com.android.chrome;end";
+    b.hidden = false; b.className = "btn";
+    toast("Anda membuka lewat browser di dalam aplikasi. Kamera bisa diblokir — ketuk “Buka di Chrome”.", true);
   })();
 
   /* ---------- iPhone: buka di Chrome ---------- */
