@@ -125,8 +125,16 @@ dialog h2{font-size:18px;margin:0 0 4px;padding-right:40px}
 dialog .d{font-size:14px;color:var(--mfg);margin:0 0 14px}
 .dlg-x{position:absolute;right:8px;top:8px}
 .cam{position:relative;background:var(--dark);border-radius:var(--r);overflow:hidden;margin-bottom:12px}
-.cam video{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:var(--dark)}
+.cam video{display:block;width:100%;aspect-ratio:4/3;max-height:65vh;object-fit:contain;background:var(--dark)}
 .cam p{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;margin:0}
+.cam svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+.livetag{position:absolute;left:10px;top:10px;background:#B3261E;color:#fff;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;display:flex;align-items:center;gap:6px}
+.livetag i{width:8px;height:8px;border-radius:50%;background:#fff;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.25}}
+.livecount{position:absolute;right:10px;top:10px;background:rgba(28,35,33,.88);color:#fff;font-size:13px;font-weight:600;padding:3px 10px;border-radius:999px}
+.livebar{display:grid;gap:8px;margin-bottom:12px}
+@media(min-width:560px){.livebar .lrow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}}
+.livebar .lrow{display:grid;gap:8px}
 .filebtn{position:relative;overflow:hidden}
 .filebtn input{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
 .filebtn:focus-within{outline:2px solid var(--primary);outline-offset:2px}
@@ -397,9 +405,25 @@ window.onerror = function (msg, src, line) {
 <dialog id="camDlg" aria-labelledby="camT">
   <button type="button" class="btn ghost dlg-x" data-close aria-label="Tutup">✕</button>
   <h2 id="camT">Ambil foto lahan</h2>
-  <p class="d">Arahkan kamera tegak lurus ke tanah. Kamera belakang dipakai jika tersedia.</p>
-  <div class="cam" id="camBox"><video id="video" playsinline muted autoplay aria-label="Pratinjau kamera"></video><p id="camLoad">Membuka kamera…</p></div>
+  <p class="d">Arahkan kamera tegak lurus ke tanah. Deteksi Roboflow berjalan live di layar kamera. Ambil foto untuk menyimpan hasilnya.</p>
+  <div class="cam" id="camBox">
+    <video id="video" playsinline muted autoplay aria-label="Pratinjau kamera"></video>
+    <svg id="liveOv" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
+    <span class="livetag" id="liveTag" hidden><i></i>LIVE</span>
+    <span class="livecount num" id="liveCount" hidden></span>
+    <p id="camLoad">Membuka kamera…</p>
+  </div>
   <p class="err" id="camErr" role="alert" hidden></p>
+  <div class="livebar" id="liveBar">
+    <div class="lrow">
+      <div class="seg" role="group" aria-label="Model deteksi live">
+        <button type="button" data-lk="tanaman" aria-pressed="true">Tanaman (YOLOv11)</button>
+        <button type="button" data-lk="lahan" aria-pressed="false">Batas lahan</button>
+      </div>
+      <button type="button" class="btn" id="btnLive">▶ Mulai deteksi live</button>
+    </div>
+    <p class="info" id="liveInfo" aria-live="polite">Deteksi live mulai otomatis saat kamera terbuka.</p>
+  </div>
   <div class="g2" id="camBtns" style="margin-bottom:8px">
     <button type="button" class="btn" id="btnShot" disabled>📸 Ambil foto</button>
     <button type="button" class="btn ol" id="btnSwitch">🔄 Ganti kamera</button>
@@ -730,7 +754,7 @@ window.onerror = function (msg, src, line) {
   }
 
   /* ---------- foto ---------- */
-  function resetWork() { S.nat = null; S.regions = []; S.plants = []; S.draft = []; S.ref = []; S.mode = "view"; S.sel = null; $("#detectErr").hidden = true; $("#plantErr").hidden = true; }
+  function resetWork() { S.pending = null; S.nat = null; S.regions = []; S.plants = []; S.draft = []; S.ref = []; S.mode = "view"; S.sel = null; $("#detectErr").hidden = true; $("#plantErr").hidden = true; }
   function setFile(f) {
     if (!f) return;
     if (f.type && !/^image\//.test(f.type)) { toast("File harus berupa gambar (JPG/PNG).", true); return; }
@@ -745,7 +769,25 @@ window.onerror = function (msg, src, line) {
     resetWork(); $("#photo").src = u; render();
     toast("Foto dari link web dibuka.");
   }
-  $("#photo").addEventListener("load", function (e) { S.nat = { w: e.target.naturalWidth, h: e.target.naturalHeight }; render(); });
+  $("#photo").addEventListener("load", function (e) {
+    S.nat = { w: e.target.naturalWidth, h: e.target.naturalHeight };
+    if (S.pending) {
+      var pd = S.pending; S.pending = null;
+      if (pd.kind === "tanaman") {
+        S.plants = pd.preds.map(function (d, i) { d.id = "pl-" + i; return d; });
+        $("#tab-tanam").click();
+        toast(S.plants.length + " tanaman dari deteksi live disimpan.");
+      } else {
+        S.regions = pd.preds.map(predToRegion);
+        toast(S.regions.length + " area dari deteksi live disimpan.");
+      }
+    }
+    render();
+  });
+  function predToRegion(d, i) {
+    var pts = d.points || [{ x: d.cx - d.w / 2, y: d.cy - d.h / 2 }, { x: d.cx + d.w / 2, y: d.cy - d.h / 2 }, { x: d.cx + d.w / 2, y: d.cy + d.h / 2 }, { x: d.cx - d.w / 2, y: d.cy + d.h / 2 }];
+    return { id: "rf-" + Date.now() + "-" + i, label: d.label, points: pts, source: "roboflow", confidence: d.confidence, visible: true };
+  }
   $("#photo").addEventListener("error", function () { if (S.src) toast("Foto tidak bisa ditampilkan. Coba foto lain (JPG/PNG).", true); });
 
   $$("[data-file]").forEach(function (inp) {
@@ -797,8 +839,11 @@ window.onerror = function (msg, src, line) {
           : n === "NotFoundError" ? "Kamera tidak ditemukan di perangkat ini." : "Kamera tidak bisa dibuka. Pakai tombol “Buka aplikasi kamera HP” di bawah.");
       });
   }
-  $("#video").addEventListener("loadeddata", function () { $("#camLoad").hidden = true; $("#btnShot").disabled = false; });
-  $("#camDlg").addEventListener("close", stopCam);
+  $("#video").addEventListener("loadeddata", function () {
+    $("#camLoad").hidden = true; $("#btnShot").disabled = false;
+    if (live.auto || live.on) liveStart();
+  });
+  $("#camDlg").addEventListener("close", function () { liveStop(); stopCam(); });
   $("#btnSwitch").addEventListener("click", function () { facing = facing === "environment" ? "user" : "environment"; startCam(); });
   $("#btnShot").addEventListener("click", function () {
     var v = $("#video"); if (!v.videoWidth) return;
@@ -807,7 +852,8 @@ window.onerror = function (msg, src, line) {
     c.toBlob(function (b) {
       if (!b) { toast("Foto gagal diambil, coba lagi.", true); return; }
       var f; try { f = new File([b], "kamera-" + Date.now() + ".jpg", { type: "image/jpeg" }); } catch (e) { f = b; f.name = "kamera.jpg"; }
-      closeDlg($("#camDlg")); setFile(f);
+      var pend = live.on && live.preds.length ? { kind: live.kind, preds: live.preds.slice() } : null;
+      closeDlg($("#camDlg")); setFile(f); S.pending = pend;
     }, "image/jpeg", 0.92);
   });
 
@@ -929,14 +975,15 @@ window.onerror = function (msg, src, line) {
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
     return c.toDataURL("image/jpeg", 0.9).split(",")[1];
   }
-  function rfDirect(model, conf) {
+  function rfDirect(model, conf, frameB64) {
     return Promise.resolve().then(function () {
       var m = cleanModel(model);
       if (!CFG.key) throw new Error("API key Roboflow belum diisi di Koneksi Roboflow.");
       if (!validModel(m)) throw new Error("Model belum diisi atau formatnya salah (harus nama-model/versi) di Koneksi Roboflow.");
       var url = RF + m + "?api_key=" + encodeURIComponent(CFG.key) + "&confidence=" + conf + "&overlap=30&format=json";
       var opts = { method: "POST" };
-      if (!S.file && S.remote) url += "&image=" + encodeURIComponent(S.remote);
+      if (frameB64) { opts.headers = { "Content-Type": "application/x-www-form-urlencoded" }; opts.body = frameB64; }
+      else if (!S.file && S.remote) url += "&image=" + encodeURIComponent(S.remote);
       else {
         var b64;
         try { b64 = photoBase64(); } catch (e) { throw new Error("Foto tidak bisa dibaca untuk dikirim ke Roboflow."); }
@@ -961,19 +1008,23 @@ window.onerror = function (msg, src, line) {
     var getUrl = S.remote ? Promise.resolve(S.remote)
       : S.file ? uploadPhoto(S.file).then(function (u) { S.remote = u; return u; })
       : Promise.reject(new Error("Foto belum tersedia."));
-    return getUrl.then(function (url) {
-      var params = { image: url, confidence: String(conf), overlap: "30" };
-      return mahir("/call?site=" + SITE + "&name=" + apiName + "&params=" + encodeURIComponent(JSON.stringify(params)),
-        { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" }, body: "{}" });
-    }).then(function (d) { return d.data; });
+    return getUrl.then(function (url) { return rfServerCall(apiName, conf, url); });
   }
-  function parsePreds(data) {
+  function rfServerCall(apiName, conf, url) {
+    var params = { image: url, confidence: String(conf), overlap: "30" };
+    return mahir("/call?site=" + SITE + "&name=" + apiName + "&params=" + encodeURIComponent(JSON.stringify(params)),
+      { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" }, body: "{}" })
+      .then(function (d) { return d.data; });
+  }
+  /* W,H = ukuran tujuan; fw,fh = ukuran gambar yang dikirim (cadangan bila Roboflow tidak mengirim ukuran) */
+  function parsePreds(data, W, H, fw, fh) {
+    W = W || S.nat.w; H = H || S.nat.h;
     if (typeof data === "string") { try { data = JSON.parse(data); } catch (e) { data = null; } }
     if (!data || typeof data !== "object") throw new Error("Jawaban Roboflow tidak dikenali.");
     if (data.error || (data.message && !data.predictions)) throw new Error(msgOf(data.error || data.message));
     var preds = Array.isArray(data.predictions) ? data.predictions : [];
-    var rw = Number(data.image && data.image.width) || S.nat.w, rh = Number(data.image && data.image.height) || S.nat.h;
-    var kx = S.nat.w / rw, ky = S.nat.h / rh;
+    var rw = Number(data.image && data.image.width) || fw || W, rh = Number(data.image && data.image.height) || fh || H;
+    var kx = W / rw, ky = H / rh;
     return preds.filter(function (p) { return p && fin(Number(p.x)) && fin(Number(p.y)); }).map(function (p) {
       var pts = Array.isArray(p.points) && p.points.length >= 3 ? p.points.map(function (q) { return { x: q.x * kx, y: q.y * ky }; }) : null;
       return { label: String(p["class"] || "objek"), confidence: Number(p.confidence) || 0, cx: p.x * kx, cy: p.y * ky, w: (Number(p.width) || 0) * kx, h: (Number(p.height) || 0) * ky, points: pts };
@@ -1019,6 +1070,108 @@ window.onerror = function (msg, src, line) {
       S.busy = null; render();
       $("#plantErr").textContent = (e && e.message ? e.message : "Hitung tanaman gagal.") + helpText("tanaman");
       $("#plantErr").hidden = false;
+    });
+  });
+
+  /* ---------- deteksi LIVE di kamera ---------- */
+  var live = { on: false, auto: true, kind: "tanaman", timer: null, inflight: false, preds: [], ms: 0 };
+  function liveModelMsg() {
+    if (CFG.mode === "server") return "";
+    if (!CFG.key) return "Deteksi live butuh API key Roboflow. Isi di bagian Koneksi Roboflow (tutup kamera dulu).";
+    if (!validModel(cleanModel(live.kind === "lahan" ? CFG.ml : CFG.mt))) return "Model " + (live.kind === "lahan" ? "batas lahan" : "tanaman YOLOv11") + " belum diisi di Koneksi Roboflow.";
+    return "";
+  }
+  function liveInfo(text, cls) { var el = $("#liveInfo"); el.className = cls || "info"; el.textContent = text; }
+  function liveUI() {
+    $("#btnLive").innerHTML = live.on ? "■ Hentikan live" : "▶ Mulai deteksi live";
+    $("#btnLive").className = live.on ? "btn ol" : "btn";
+    $("#liveTag").hidden = !live.on;
+    $$("[data-lk]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-lk") === live.kind)); });
+  }
+  function liveDraw() {
+    var svg = $("#liveOv"), v = $("#video"), cnt = $("#liveCount");
+    if (!v.videoWidth || !live.on) { svg.innerHTML = ""; cnt.hidden = true; return; }
+    svg.setAttribute("viewBox", "0 0 " + v.videoWidth + " " + v.videoHeight);
+    var u = Math.max(v.videoWidth, v.videoHeight) / 400, out = "", isPlant = live.kind === "tanaman";
+    live.preds.forEach(function (p) {
+      var col = isPlant ? "#B6F36B" : colorFor(p.label);
+      if (p.points) out += '<polygon points="' + p.points.map(function (q) { return q.x + "," + q.y; }).join(" ") + '" fill="' + col + '" fill-opacity="0.22" stroke="' + col + '" stroke-width="2.5" vector-effect="non-scaling-stroke"/>';
+      else out += '<rect x="' + (p.cx - p.w / 2) + '" y="' + (p.cy - p.h / 2) + '" width="' + p.w + '" height="' + p.h + '" fill="' + col + '" fill-opacity="0.12" stroke="' + col + '" stroke-width="2.5" vector-effect="non-scaling-stroke"/>';
+      if (!isPlant || live.preds.length <= 30) {
+        out += '<text x="' + (p.cx - p.w / 2) + '" y="' + (p.cy - p.h / 2 - u * 2) + '" font-size="' + u * 8 + '" fill="#FFFFFF" stroke="#1C2321" stroke-width="' + u * 1.5 + '" paint-order="stroke" style="font-family:IBM Plex Sans,sans-serif;font-weight:600">' +
+          esc(p.label) + " " + Math.round(p.confidence * 100) + "%</text>";
+      }
+    });
+    svg.innerHTML = out;
+    cnt.hidden = false;
+    cnt.textContent = live.preds.length + (isPlant ? " tanaman" : " area");
+  }
+  function grabFrame(max) {
+    var v = $("#video"), k = Math.min(1, max / Math.max(v.videoWidth, v.videoHeight));
+    var c = document.createElement("canvas");
+    c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    return c;
+  }
+  function liveDetect(kind) {
+    var v = $("#video"), VW = v.videoWidth, VH = v.videoHeight;
+    var conf = kind === "lahan" ? $("#conf").value : $("#pconf").value;
+    if (CFG.mode === "direct") {
+      var c = grabFrame(640);
+      var b64 = c.toDataURL("image/jpeg", 0.75).split(",")[1];
+      return rfDirect(kind === "lahan" ? CFG.ml : CFG.mt, conf, b64).then(function (d) { return parsePreds(d, VW, VH, c.width, c.height); });
+    }
+    var c2 = grabFrame(800);
+    return new Promise(function (res, rej) {
+      c2.toBlob(function (b) { if (b) res(b); else rej(new Error("Frame kamera gagal dibaca.")); }, "image/jpeg", 0.75);
+    }).then(function (b) {
+      var file; try { file = new File([b], "live-" + Date.now() + ".jpg", { type: "image/jpeg" }); } catch (e) { file = b; }
+      return uploadPhoto(file);
+    }).then(function (url) {
+      return rfServerCall(kind === "lahan" ? "roboflow" : "yolo_tanaman", conf, url);
+    }).then(function (d) { return parsePreds(d, VW, VH, c2.width, c2.height); });
+  }
+  function liveTick() {
+    live.timer = null;
+    if (!live.on || !stream || !$("#video").videoWidth || live.inflight) return;
+    live.inflight = true;
+    var t0 = Date.now(), kind = live.kind;
+    liveDetect(kind).then(function (list) {
+      live.inflight = false;
+      if (!live.on || kind !== live.kind) return;
+      live.preds = list; live.ms = Date.now() - t0; liveDraw();
+      liveInfo((list.length ? list.length + (kind === "tanaman" ? " tanaman" : " area") + " terdeteksi" : "Belum ada yang terdeteksi — dekatkan atau turunkan ambang keyakinan") +
+        " · " + (live.ms / 1000).toFixed(1) + " dtk per frame. Ketuk “Ambil foto” untuk menyimpan hasil.", "info ok");
+    }).then(function () {
+      if (live.on && !live.timer) live.timer = setTimeout(liveTick, CFG.mode === "direct" ? 150 : 1200);
+    }, function (e) {
+      live.inflight = false;
+      liveStop();
+      liveInfo("Deteksi live berhenti: " + (e && e.message ? e.message : "gagal") + helpText(kind), "err");
+    });
+  }
+  function liveStart() {
+    var msg = liveModelMsg();
+    if (msg) { live.on = false; liveUI(); liveInfo(msg, "err"); return; }
+    if (!stream) return;
+    if (!live.on) { live.on = true; live.preds = []; liveInfo("Mendeteksi… (frame pertama bisa butuh beberapa detik)"); }
+    liveUI(); liveDraw();
+    if (!live.inflight && !live.timer) liveTick();
+  }
+  function liveStop() {
+    live.on = false;
+    if (live.timer) clearTimeout(live.timer);
+    live.timer = null; live.preds = [];
+    liveDraw(); liveUI();
+  }
+  $("#btnLive").addEventListener("click", function () {
+    if (live.on) { live.auto = false; liveStop(); liveInfo("Deteksi live dihentikan."); }
+    else { live.auto = true; liveStart(); }
+  });
+  $$("[data-lk]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      live.kind = b.getAttribute("data-lk"); live.preds = []; liveDraw(); liveUI();
+      if (live.on) { var msg = liveModelMsg(); if (msg) { liveStop(); liveInfo(msg, "err"); } else liveInfo("Mengganti model…"); }
     });
   });
 
