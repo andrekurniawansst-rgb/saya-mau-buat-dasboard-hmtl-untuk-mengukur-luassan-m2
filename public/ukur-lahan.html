@@ -8,8 +8,12 @@
 <meta name="author" content="Andre Kurniawan, S.S.T., S.T." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
 <style>
+.jswarn{background:#FFF4D6;color:#5A3B00;border-bottom:1px solid #E8C873;padding:12px 16px;font-size:14px;line-height:1.5}
+.jswarn b{display:block;font-size:15px;margin-bottom:4px}
+.jswarn ul{margin:6px 0 0;padding-left:20px}
+.jswarn code{background:rgba(0,0,0,.06);padding:1px 4px;border-radius:4px;word-break:break-all}
 :root{--bg:#F3F4EF;--fg:#1C2321;--card:#FFFFFF;--primary:#2F6B4F;--pfg:#FFFFFF;--muted:#E6E9E0;--mfg:#565F59;--accent:#E1ECE5;--afg:#1F4A36;--danger:#B3261E;--border:#D9DCD2;--input:#C9CDC1;--cut:#B8611F;--fill:#2E6FA8;--plant:#4E8A1E;--dark:#1C2321;--r:8px;--sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -136,6 +140,24 @@ dialog .d{font-size:14px;color:var(--mfg);margin:0 0 14px}
 </style>
 </head>
 <body>
+<div class="jswarn" id="jsWarn" role="alert">
+  <b>Halaman ini belum aktif di aplikasi yang Anda pakai.</b>
+  Biasanya karena file dibuka dengan <i>HTML Viewer</i>, pratinjau WhatsApp, atau pratinjau aplikasi Files. Aplikasi itu tidak menjalankan JavaScript, jadi tombolnya tidak bisa dipakai.
+  <ul>
+    <li>Paling mudah: buka lewat <b>link website</b> di Chrome (Android) atau Safari (iPhone).</li>
+    <li>Android: buka aplikasi <b>Chrome</b> → menu ⋮ → <b>Hasil download</b> → ketuk file ini. Atau tekan lama file di File Manager → <b>Buka dengan</b> → Chrome.</li>
+    <li>iPhone: aplikasi Files tidak bisa menjalankan file HTML. Pakai link website.</li>
+  </ul>
+  <span id="jsErr"></span>
+</div>
+<noscript><div class="jswarn"><b>JavaScript mati.</b> Aktifkan JavaScript di browser, atau buka halaman ini di Chrome/Safari.</div></noscript>
+<script>
+window.onerror = function (msg, src, line) {
+  var w = document.getElementById("jsWarn"), e = document.getElementById("jsErr");
+  if (w) w.style.display = "block";
+  if (e) e.innerHTML = "<br><b>Kesalahan:</b> <code>" + String(msg).replace(/</g, "&lt;") + (line ? " (baris " + line + ")" : "") + "</code><br>Perbarui browser (Chrome/Safari terbaru) lalu coba lagi.";
+};
+</script>
 <a href="#utama" class="skip">Lewati ke konten</a>
 
 <header>
@@ -875,20 +897,28 @@ dialog .d{font-size:14px;color:var(--mfg);margin:0 0 14px}
   $("#btnCfgClear").addEventListener("click", function () { CFG.key = ""; $("#cfgKey").value = ""; saveCfg(); toast("Kunci dihapus dari perangkat ini."); render(); });
   if (CFG.mode === "direct" && !CFG.key) $("#conn").open = true;
   /* ---------- Roboflow / YOLOv11 ---------- */
-  async function readJson(res) { var t = ""; try { t = await res.text(); } catch (e) {} try { return JSON.parse(t); } catch (e) { return t ? { message: t.slice(0, 200) } : null; } }
-  async function mahir(path, opts) {
-    var res;
-    try { res = await fetch(API + path, opts); }
-    catch (e) { throw new Error("Tidak bisa terhubung ke server MahirGPT. Periksa internet, atau pilih “Kunci Roboflow saya sendiri” di Koneksi Roboflow."); }
-    var data = await readJson(res);
-    if (!res.ok || !data || data.ok === false) throw new Error(msgOf(data && (data.message || data.error)) || "Permintaan gagal (" + res.status + ")");
-    return data;
+  /* Ditulis dengan Promise biasa (tanpa async/await) supaya jalan di browser HP lama. */
+  function readJson(res) {
+    return res.text().then(function (t) {
+      try { return JSON.parse(t); } catch (e) { return t ? { message: t.slice(0, 200) } : null; }
+    }, function () { return null; });
   }
-  async function uploadPhoto(file) {
+  function mahir(path, opts) {
+    return fetch(API + path, opts).then(null, function () {
+      throw new Error("Tidak bisa terhubung ke server MahirGPT. Periksa internet, atau pilih “Kunci Roboflow saya sendiri” di Koneksi Roboflow.");
+    }).then(function (res) {
+      return readJson(res).then(function (data) {
+        if (!res.ok || !data || data.ok === false) throw new Error(msgOf(data && (data.message || data.error)) || "Permintaan gagal (" + res.status + ")");
+        return data;
+      });
+    });
+  }
+  function uploadPhoto(file) {
     var form = new FormData(); form.append("file", file, file.name || "foto.jpg");
-    var d = await mahir("/files?site=" + SITE + "&folder=lahan", { method: "POST", headers: { Accept: "application/json" }, body: form });
-    if (!d.file || !d.file.id) throw new Error("Unggah foto gagal.");
-    return API + "/file?site=" + SITE + "&id=" + encodeURIComponent(d.file.id);
+    return mahir("/files?site=" + SITE + "&folder=lahan", { method: "POST", headers: { Accept: "application/json" }, body: form }).then(function (d) {
+      if (!d.file || !d.file.id) throw new Error("Unggah foto gagal.");
+      return API + "/file?site=" + SITE + "&id=" + encodeURIComponent(d.file.id);
+    });
   }
   function photoBase64() {
     var img = $("#photo"), max = 2048;
@@ -898,37 +928,43 @@ dialog .d{font-size:14px;color:var(--mfg);margin:0 0 14px}
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
     return c.toDataURL("image/jpeg", 0.9).split(",")[1];
   }
-  async function rfDirect(model, conf) {
-    var m = cleanModel(model);
-    if (!CFG.key) throw new Error("API key Roboflow belum diisi di Koneksi Roboflow.");
-    if (!validModel(m)) throw new Error("Model belum diisi atau formatnya salah (harus nama-model/versi) di Koneksi Roboflow.");
-    var url = RF + m + "?api_key=" + encodeURIComponent(CFG.key) + "&confidence=" + conf + "&overlap=30&format=json";
-    var opts = { method: "POST" };
-    if (!S.file && S.remote) url += "&image=" + encodeURIComponent(S.remote);
-    else {
-      var b64;
-      try { b64 = photoBase64(); } catch (e) { throw new Error("Foto tidak bisa dibaca untuk dikirim ke Roboflow."); }
-      opts.headers = { "Content-Type": "application/x-www-form-urlencoded" }; opts.body = b64;
-    }
-    var res;
-    try { res = await fetch(url, opts); } catch (e) { throw new Error("Tidak bisa terhubung ke Roboflow. Periksa koneksi internet."); }
-    var data = await readJson(res);
-    if (!res.ok) {
-      var msg = msgOf(data && (data.message || data.error));
-      if (res.status === 401 || res.status === 403) msg = "API key ditolak Roboflow. Pastikan memakai Private API Key dari workspace pemilik model.";
-      if (res.status === 404) msg = "Model “" + m + "” tidak ditemukan. Cek nama dan versi model di Roboflow (Deploy → Hosted API).";
-      throw new Error(msg || "Roboflow menolak permintaan (" + res.status + ")");
-    }
-    return data;
+  function rfDirect(model, conf) {
+    return Promise.resolve().then(function () {
+      var m = cleanModel(model);
+      if (!CFG.key) throw new Error("API key Roboflow belum diisi di Koneksi Roboflow.");
+      if (!validModel(m)) throw new Error("Model belum diisi atau formatnya salah (harus nama-model/versi) di Koneksi Roboflow.");
+      var url = RF + m + "?api_key=" + encodeURIComponent(CFG.key) + "&confidence=" + conf + "&overlap=30&format=json";
+      var opts = { method: "POST" };
+      if (!S.file && S.remote) url += "&image=" + encodeURIComponent(S.remote);
+      else {
+        var b64;
+        try { b64 = photoBase64(); } catch (e) { throw new Error("Foto tidak bisa dibaca untuk dikirim ke Roboflow."); }
+        opts.headers = { "Content-Type": "application/x-www-form-urlencoded" }; opts.body = b64;
+      }
+      return fetch(url, opts).then(null, function () {
+        throw new Error("Tidak bisa terhubung ke Roboflow. Periksa koneksi internet.");
+      }).then(function (res) {
+        return readJson(res).then(function (data) {
+          if (!res.ok) {
+            var msg = msgOf(data && (data.message || data.error));
+            if (res.status === 401 || res.status === 403) msg = "API key ditolak Roboflow. Pastikan memakai Private API Key dari workspace pemilik model.";
+            if (res.status === 404) msg = "Model “" + m + "” tidak ditemukan. Cek nama dan versi model di Roboflow (Deploy → Hosted API).";
+            throw new Error(msg || "Roboflow menolak permintaan (" + res.status + ")");
+          }
+          return data;
+        });
+      });
+    });
   }
-  async function rfServer(apiName, conf) {
-    var url = S.remote;
-    if (!url && S.file) { url = await uploadPhoto(S.file); S.remote = url; }
-    if (!url) throw new Error("Foto belum tersedia.");
-    var params = { image: url, confidence: String(conf), overlap: "30" };
-    var d = await mahir("/call?site=" + SITE + "&name=" + apiName + "&params=" + encodeURIComponent(JSON.stringify(params)),
-      { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" }, body: "{}" });
-    return d.data;
+  function rfServer(apiName, conf) {
+    var getUrl = S.remote ? Promise.resolve(S.remote)
+      : S.file ? uploadPhoto(S.file).then(function (u) { S.remote = u; return u; })
+      : Promise.reject(new Error("Foto belum tersedia."));
+    return getUrl.then(function (url) {
+      var params = { image: url, confidence: String(conf), overlap: "30" };
+      return mahir("/call?site=" + SITE + "&name=" + apiName + "&params=" + encodeURIComponent(JSON.stringify(params)),
+        { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" }, body: "{}" });
+    }).then(function (d) { return d.data; });
   }
   function parsePreds(data) {
     if (typeof data === "string") { try { data = JSON.parse(data); } catch (e) { data = null; } }
@@ -942,43 +978,47 @@ dialog .d{font-size:14px;color:var(--mfg);margin:0 0 14px}
       return { label: String(p["class"] || "objek"), confidence: Number(p.confidence) || 0, cx: p.x * kx, cy: p.y * ky, w: (Number(p.width) || 0) * kx, h: (Number(p.height) || 0) * ky, points: pts };
     });
   }
-  async function detect(kind) {
+  function detect(kind) {
     var conf = kind === "lahan" ? $("#conf").value : $("#pconf").value;
-    var data = CFG.mode === "direct"
-      ? await rfDirect(kind === "lahan" ? CFG.ml : CFG.mt, conf)
-      : await rfServer(kind === "lahan" ? "roboflow" : "yolo_tanaman", conf);
-    return parsePreds(data);
+    var p = CFG.mode === "direct"
+      ? rfDirect(kind === "lahan" ? CFG.ml : CFG.mt, conf)
+      : rfServer(kind === "lahan" ? "roboflow" : "yolo_tanaman", conf);
+    return p.then(parsePreds);
   }
   function helpText(kind) {
     return CFG.mode === "direct" ? "" : kind === "lahan"
       ? " Pastikan pemilik website sudah menyimpan ROBOFLOW_API_KEY dan ROBOFLOW_MODEL."
       : " Pastikan pemilik website sudah menyimpan ROBOFLOW_API_KEY dan ROBOFLOW_MODEL_TANAMAN (model YOLOv11).";
   }
-  $("#btnDetect").addEventListener("click", async function () {
+  $("#btnDetect").addEventListener("click", function () {
     if (!S.nat || S.busy) return;
     S.busy = "lahan"; $("#detectErr").hidden = true; render();
-    try {
-      var found = (await detect("lahan")).map(function (d, i) {
+    detect("lahan").then(function (list) {
+      var found = list.map(function (d, i) {
         var pts = d.points || [{ x: d.cx - d.w / 2, y: d.cy - d.h / 2 }, { x: d.cx + d.w / 2, y: d.cy - d.h / 2 }, { x: d.cx + d.w / 2, y: d.cy + d.h / 2 }, { x: d.cx - d.w / 2, y: d.cy + d.h / 2 }];
         return { id: "rf-" + Date.now() + "-" + i, label: d.label, points: pts, source: "roboflow", confidence: d.confidence, visible: true };
       });
       S.regions = S.regions.filter(function (r) { return r.source !== "roboflow"; }).concat(found);
+      S.busy = null; render();
       toast(found.length ? found.length + " area terdeteksi." : "Roboflow tidak menemukan area. Coba turunkan ambang keyakinan.");
-    } catch (e) {
+    }).then(null, function (e) {
+      S.busy = null; render();
       $("#detectErr").textContent = (e && e.message ? e.message : "Deteksi gagal.") + helpText("lahan");
       $("#detectErr").hidden = false;
-    } finally { S.busy = null; render(); }
+    });
   });
-  $("#btnPlant").addEventListener("click", async function () {
+  $("#btnPlant").addEventListener("click", function () {
     if (!S.nat || S.busy) return;
     S.busy = "tanaman"; $("#plantErr").hidden = true; render();
-    try {
-      S.plants = (await detect("tanaman")).map(function (d, i) { d.id = "pl-" + i; return d; });
+    detect("tanaman").then(function (list) {
+      S.plants = list.map(function (d, i) { d.id = "pl-" + i; return d; });
+      S.busy = null; render();
       toast(S.plants.length ? S.plants.length + " tanaman terdeteksi." : "Tidak ada tanaman terdeteksi. Coba turunkan ambang keyakinan atau pakai foto lebih dekat.");
-    } catch (e) {
+    }).then(null, function (e) {
+      S.busy = null; render();
       $("#plantErr").textContent = (e && e.message ? e.message : "Hitung tanaman gagal.") + helpText("tanaman");
       $("#plantErr").hidden = false;
-    } finally { S.busy = null; render(); }
+    });
   });
 
   /* ---------- CSV ---------- */
@@ -1012,6 +1052,11 @@ dialog .d{font-size:14px;color:var(--mfg);margin:0 0 14px}
 
   buildGrid();
   render();
+  if (!window.fetch || !window.Promise) {
+    $("#jsErr").innerHTML = "<br><b>Browser ini terlalu lama.</b> Ukur manual dan levelling bisa dipakai, tetapi deteksi Roboflow butuh Chrome/Safari terbaru.";
+  } else {
+    $("#jsWarn").style.display = "none";
+  }
 })();
 </script>
 </body>

@@ -7,6 +7,7 @@ import AreaPanel, { type ScaleMethod } from "@/components/AreaPanel";
 import LevelingPanel from "@/components/LevelingPanel";
 import SummaryBar from "@/components/SummaryBar";
 import PlantPanel from "@/components/PlantPanel";
+import OpenOnPhone from "@/components/OpenOnPhone";
 import { dist, levelCalc, plantAreaPx, pointInPolygon, polygonAreaPx, type Plant, type Pt, type Region } from "@/lib/geometry";
 import { runPlants, runRoboflow, uploadForRoboflow } from "@/lib/roboflow";
 
@@ -127,12 +128,12 @@ export default function Index() {
       const blob = new Blob([text], { type: "text/html;charset=utf-8" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = "index.html";
+      a.download = "ukur-lahan.html";
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-      toast.success("File index.html diunduh.");
+      toast.success("File ukur-lahan.html diunduh. Di HP, buka dengan Chrome/Safari — atau pakai tombol “Buka di HP”.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Unduh gagal.");
     } finally {
@@ -269,13 +270,14 @@ export default function Index() {
             <p className="mt-0.5 text-xs font-medium sm:text-sm">Prepared by: {PREPARED_BY}</p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <OpenOnPhone />
             <button
               type="button"
               onClick={downloadHtml}
               disabled={downloading}
               className="inline-flex h-11 items-center justify-center gap-2 rounded-md border bg-background px-4 text-sm font-medium hover:bg-accent disabled:opacity-50"
             >
-              {downloading ? "Menyiapkan…" : "Unduh index.html"}
+              {downloading ? "Menyiapkan…" : "Unduh file HTML"}
             </button>
             <a
               href="/ukur-lahan.html"
